@@ -233,6 +233,7 @@ public final class FramePlayer {
         playing = true;
         loopsPlayed = 0;
         playButton.setGraphic(new FontIcon("fa-pause"));
+        updateLabel();
         if (!complete) {
             loadAll(() -> {
                 if (playing) {
@@ -251,6 +252,7 @@ public final class FramePlayer {
             timer = null;
         }
         playButton.setGraphic(new FontIcon("fa-play"));
+        updateLabel();
         if (file != null) {
             showFrame(index);       // the chosen frame: edited view again
         }
@@ -438,6 +440,16 @@ public final class FramePlayer {
     }
 
     private void updateLabel() {
+        // while an animation plays only the pause button is shown; frame number,
+        // paging and choosing come back on pause (and while the frames load)
+        boolean controls = !(playing && !loading);
+        for (javafx.scene.Node n : new javafx.scene.Node[]{prevButton, label, nextButton, chooseButton}) {
+            n.setVisible(controls);
+            n.setManaged(controls);
+        }
+        if (!controls) {
+            return;
+        }
         if (!info.isMulti()) {
             label.setText("");
             return;

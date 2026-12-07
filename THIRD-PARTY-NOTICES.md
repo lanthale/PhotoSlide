@@ -5,6 +5,19 @@ derived from the following projects, which are used under their own licenses. Th
 PhotoSlide depends on (JavaFX, ControlsFX, LibRaw/LibRawFX, Jackson, ...) are not part of this
 source tree; their licenses are included in their own packages.
 
+## Face recognition models
+
+The installation ships three unchanged ONNX models in the folder `models` next to the
+application jar (licenses: `PhotoSlide/src/main/models/MODEL-LICENSES.txt`, copied into that
+folder with `LICENSE-APACHE-2.0.txt`). They are run by OpenCV (Apache 2.0) and ONNX Runtime (MIT).
+
+- YuNet face detector, OpenCV Zoo, MIT license, Copyright (c) 2020 Shiqi Yu:
+  https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet
+- SFace face recognizer, OpenCV Zoo, Apache License 2.0:
+  https://github.com/opencv/opencv_zoo/tree/main/models/face_recognition_sface
+- AuraFace v1 face recognizer (`glintr100.onnx`), fal.ai, Apache License 2.0:
+  https://huggingface.co/fal/AuraFace-v1
+
 ## LightZone
 
 The following parts are ports of algorithms and data from LightZone

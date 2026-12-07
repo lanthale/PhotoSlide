@@ -134,6 +134,8 @@ public class LighttableController implements Initializable {
     @FXML
     private ImageView imageView;
     private ImagePreview16 preview;
+    /** animations and pages: play, page and choose the frame that is edited */
+    private org.photoslide.editormedia.FramePlayer framePlayer;
     private SidecarWatcher sidecarWatcher;
     @FXML
     private ProgressIndicator imageProgress;
@@ -266,6 +268,13 @@ public class LighttableController implements Initializable {
         faceOverlay.setOnAddingEnded(() -> faceAddButton.setSelected(false));
         faceBar = createFaceBar();
         stackPane.getChildren().addAll(cropOverlay, cropBar, faceOverlay, faceBar);
+        framePlayer = new org.photoslide.editormedia.FramePlayer(stackPane, imageView, preview);
+        framePlayer.setOnChosen(f -> {
+            // the crop is reset if the chosen page has another size
+            if (factory != null && factory.getSelectedMediaItem() == f && !isCropping()) {
+                preview.setViewport(f.getCropView());
+            }
+        });
         // a video or no photo selected (the preview's onShown does not come then): hide the faces
         imageView.imageProperty().addListener((o, oldImage, newImage) -> {
             if (facesOn && preview.getFile() != facesFile) {
@@ -368,6 +377,9 @@ public class LighttableController implements Initializable {
         ratingControl.setVisible(false);
         zoomSlider.setDisable(false);
         imageView.setImage(null);
+        if (framePlayer != null) {
+            framePlayer.stop();
+        }
         mediaView.setMediaPlayer(null);
         // the preview dropped the image it was loading (cancleTask): neither
         // onShown nor onFailed comes, which would hide the progress
@@ -764,6 +776,9 @@ public class LighttableController implements Initializable {
         if (preview != null) {
             preview.shutdown();
         }
+        if (framePlayer != null) {
+            framePlayer.shutdown();
+        }
         faceSaver.shutdown();
     }
 
@@ -864,6 +879,9 @@ public class LighttableController implements Initializable {
 
     private void hideDetail() {
         imageView.setImage(null);
+        if (framePlayer != null) {
+            framePlayer.stop();
+        }
         getTitleLabel().setVisible(false);
         getCameraLabel().setVisible(false);
         getFilenameLabel().setVisible(false);
@@ -1189,6 +1207,11 @@ public class LighttableController implements Initializable {
      */
     public ImagePreview16 getPreview() {
         return preview;
+    }
+
+    /** @return the frame bar of the preview (animations, pages) */
+    public org.photoslide.editormedia.FramePlayer getFramePlayer() {
+        return framePlayer;
     }
 
     public MediaView getMediaView() {

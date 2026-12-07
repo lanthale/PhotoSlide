@@ -35,7 +35,7 @@ public final class EditHistory {
 
     /** Everything an edit step can change. */
     public record State(List<ImageFilter> filters, Rectangle2D crop, double rotation, Geometry geometry,
-            int rating, boolean deleted) {
+            int rating, boolean deleted, int frame) {
 
         static State of(MediaFile f) {
             List<ImageFilter> copy = new ArrayList<>();
@@ -45,12 +45,12 @@ public final class EditHistory {
             copy.sort(Comparator.comparingInt(ImageFilter::getPosition));
             return new State(Collections.unmodifiableList(copy), f.getCropView(),
                     f.getRotationAngleProperty().get(), f.getGeometry(),
-                    f.getRatingProperty().get(), f.isDeleted());
+                    f.getRatingProperty().get(), f.isDeleted(), f.getSelectedFrame());
         }
 
         /** No edits, with the rating and delete mark of the opened state. */
         static State original(State opened) {
-            return new State(List.of(), null, 0, Geometry.NONE, opened.rating(), opened.deleted());
+            return new State(List.of(), null, 0, Geometry.NONE, opened.rating(), opened.deleted(), 0);
         }
     }
 
@@ -192,6 +192,7 @@ public final class EditHistory {
         f.setGeometry(s.geometry());
         f.setRating(s.rating());
         f.setDeleted(s.deleted());
+        f.setSelectedFrame(s.frame());
     }
 
     private static ImageFilter copyOf(ImageFilter f) {
@@ -212,6 +213,9 @@ public final class EditHistory {
         }
         if (a.rating() != b.rating()) {
             return b.rating() == 0 ? I18n.t("history.removeRating") : I18n.t(b.rating() == 1 ? "history.ratingOne" : "history.rating", b.rating());
+        }
+        if (a.frame() != b.frame()) {
+            return I18n.t("history.frame", b.frame() + 1);
         }
         if (!Objects.equals(a.crop(), b.crop())) {
             return b.crop() == null ? I18n.t("history.resetCrop") : I18n.t("history.crop");

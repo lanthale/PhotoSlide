@@ -15,7 +15,7 @@ import java.util.Set;
  */
 public class FileTypes {
 
-    private static final String imageTypes = "jpg,jfif,tif,tiff,jpeg,png,psd,cr2,nef,raf,dng,x3f,heic,webp";
+    private static final String imageTypes = "jpg,jfif,tif,tiff,jpeg,png,psd,cr2,nef,raf,dng,x3f,heic,heif,heix,hif,heics,heifs,avif,avifs,webp";
     private static final String videoTypes = "mp4,mov";
     // exact endings: a substring test of the list would also accept e.g. "if" or "pg"
     private static final Set<String> VALID_TYPES = Set.of((imageTypes + "," + videoTypes).split(","));

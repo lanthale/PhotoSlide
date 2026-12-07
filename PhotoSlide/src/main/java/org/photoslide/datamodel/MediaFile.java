@@ -122,6 +122,12 @@ public class MediaFile implements Serializable {
     }
     private VideoTypes videoSupported;
     private MediaTypes mediaType;
+    /** animation / pages, set when the thumbnail is loaded (not persisted) */
+    private volatile org.photoslide.datamodel.multiframe.FrameInfo frameInfo = org.photoslide.datamodel.multiframe.FrameInfo.SINGLE;
+    /** the frame/page of an animation or multipage file that is edited and exported (sidecar) */
+    private volatile int selectedFrame;
+    /** the frame the thumbnail shows */
+    private volatile int thumbnailFrame;
 
     private void writeObject(ObjectOutputStream oos)
             throws IOException {
@@ -410,6 +416,7 @@ public class MediaFile implements Serializable {
         deleted.set(false);
         cropView = null;
         geometry = Geometry.NONE;
+        selectedFrame = 0;
         orignalImageSize = null;
         stacked.set(false);
         stackName.set(null);
@@ -623,6 +630,39 @@ public class MediaFile implements Serializable {
 
     public VideoTypes getVideoSupported() {
         return videoSupported;
+    }
+
+    /**
+     * @return kind and number of frames (animation, pages), SINGLE until the
+     * thumbnail is loaded
+     */
+    public org.photoslide.datamodel.multiframe.FrameInfo getFrameInfo() {
+        return frameInfo;
+    }
+
+    public void setFrameInfo(org.photoslide.datamodel.multiframe.FrameInfo frameInfo) {
+        this.frameInfo = frameInfo == null ? org.photoslide.datamodel.multiframe.FrameInfo.SINGLE : frameInfo;
+    }
+
+    /**
+     * @return the frame/page (0..) of an animation or multipage file that
+     * the editor edits and the export writes; 0 for other files
+     */
+    public int getSelectedFrame() {
+        return selectedFrame;
+    }
+
+    public void setSelectedFrame(int frame) {
+        this.selectedFrame = Math.max(0, frame);
+    }
+
+    /** @return the frame/page the thumbnail shows */
+    public int getThumbnailFrame() {
+        return thumbnailFrame;
+    }
+
+    public void setThumbnailFrame(int frame) {
+        this.thumbnailFrame = frame;
     }
 
     public void setVideoSupported(VideoTypes videoSupported) {
@@ -1327,20 +1367,13 @@ public class MediaFile implements Serializable {
     }
 
     /**
-     * checks if the mediafile is a raw image format e.g. NEF, CR2, X3F, ...
+     * checks if the mediafile is a HEIF image (HEIC, HEIF, HIF, AVIF incl.
+     * their sequence endings)
      *
-     * @return true if file is a raw file
+     * @return true if file is a HEIF/AVIF file
      */
     public boolean isHEIFImage() {
-        if (mediaType == MediaTypes.IMAGE) {
-            String ext = name.substring(name.lastIndexOf("."));
-            if (ext.toLowerCase().contains("heic")) {
-                return true;
-            } else {
-                return false;
-            }
-        }
-        return false;
+        return mediaType == MediaTypes.IMAGE && org.photoslide.datamodel.multiframe.FrameSource.isHeif(name);
     }
 
     public boolean isVideoFile() {

@@ -27,6 +27,9 @@ import javafx.scene.media.MediaException;
 import org.photoslide.ThreadFactoryBuilder;
 import org.photoslide.datamodel.customformats.tiffsupport.TIFFImageLoader;
 import java.io.IOException;
+import org.photoslide.datamodel.multiframe.Frame;
+import org.photoslide.datamodel.multiframe.FrameInfo;
+import org.photoslide.datamodel.multiframe.FrameSource;
 import org.photoslide.Utility;
 import org.photoslide.browserlighttable.MediaLoadingTask;
 
@@ -62,6 +65,67 @@ public class MediaFileLoader {
         return n.endsWith(".tif") || n.endsWith(".tiff");
     }
 
+    /**
+     * Kind and number of frames, and the thumbnail if it has to be read with
+     * the frame source.
+     *
+     * @param image the thumbnail, null = load it the usual way
+     */
+    public record FrameThumbnail(FrameInfo info, Image image) {
+    }
+
+    /**
+     * For files that can have several frames (HEIF, TIFF, WebP): kind and
+     * number of frames; the thumbnail of HEIF files and of animations/pages
+     * (HEIF: embedded thumbnail, and JavaFX would decode every frame of a
+     * sequence; WebP: the frame composited on the canvas). Shows the frame
+     * chosen for editing (MediaFile.getSelectedFrame).
+     */
+    public static FrameThumbnail readFrameThumbnail(MediaFile m, int size) {
+        if (!FrameSource.isCandidate(m.getName())) {
+            return new FrameThumbnail(FrameInfo.SINGLE, null);
+        }
+        try (FrameSource source = FrameSource.open(m.getPathStorage())) {
+            FrameInfo info = source.info();
+            Image image = null;
+            if (info.isMulti() || FrameSource.isHeif(m.getName())) {
+                // the frame/page chosen for editing and export, else the first one
+                Frame shown = info.isMulti() && m.getSelectedFrame() > 0 ? source.read(m.getSelectedFrame(), size) : null;
+                if (shown == null) {
+                    shown = source.read(0, size);
+                }
+                image = shown == null ? null : shown.toFxImage();
+            }
+            return new FrameThumbnail(info, image);
+        } catch (IOException | RuntimeException ex) {
+            Logger.getLogger(MediaFileLoader.class.getName()).log(Level.FINE,
+                    "Cannot read the frames of " + m.getPathStorage(), ex);
+            return new FrameThumbnail(FrameInfo.SINGLE, null);
+        }
+    }
+
+    /**
+     * Loads the thumbnail again if the file now uses another frame/page than
+     * the thumbnail shows (chosen in the editor or lighttable, undo). Any
+     * thread; the image is changed on the JavaFX thread.
+     */
+    public static void updateFrameThumbnail(MediaFile m) {
+        int frame = m.getSelectedFrame();
+        if (!m.getFrameInfo().isMulti() || m.getThumbnailFrame() == frame || m.getImage() == null) {
+            return;
+        }
+        FrameThumbnail ft = readFrameThumbnail(m, THUMBNAIL_SIZE);
+        if (ft.image() == null) {
+            return;
+        }
+        javafx.application.Platform.runLater(() -> {
+            m.setThumbnailFrame(frame);
+            m.setUnModifiyAbleImage(null);      // the grid cell filters the new image
+            m.setImage(ft.image());
+            m.thumbnailChanged();
+        });
+    }
+
     /** Longest side of the thumbnails in the grids. */
     private static final int THUMBNAIL_SIZE = 200;
 
@@ -90,7 +154,17 @@ public class MediaFileLoader {
                 final Image image;
                 final boolean error;
                 Throwable cause = null;
-                if (isTiff(newMediaItem)) {
+                // animations and pages (HEIF, TIFF, WebP): kind and number of frames for the
+                // badge and the player; HEIF thumbnails always come from here (embedded
+                // thumbnail, and JavaFX would decode every frame of a sequence)
+                FrameThumbnail ft = readFrameThumbnail(newMediaItem, THUMBNAIL_SIZE);
+                FrameInfo frames = ft.info();
+                Image multi = ft.image();
+                final FrameInfo frameInfo = frames;
+                if (multi != null) {
+                    image = multi;
+                    error = false;
+                } else if (isTiff(newMediaItem)) {
                     // read from the file, not through JavaFX: its stream buffers the whole file
                     Image tiff = null;
                     try {
@@ -112,7 +186,10 @@ public class MediaFileLoader {
                             + (newMediaItem.isRawImage() ? " (RAW not decoded by LibRaw, JavaFX fallback)" : ""),
                             cause);
                 }
+                final int thumbnailFrame = multi != null && frameInfo.isMulti() ? newMediaItem.getSelectedFrame() : 0;
                 javafx.application.Platform.runLater(() -> {
+                    newMediaItem.setFrameInfo(frameInfo);
+                    newMediaItem.setThumbnailFrame(thumbnailFrame);
                     newMediaItem.setImage(image);
                     newMediaItem.setLoadingError(error);
                     newMediaItem.setLoading(false);

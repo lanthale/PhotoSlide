@@ -63,6 +63,8 @@ public final class ImagePreview16 {
 
     private volatile MediaFile file;
     private volatile Image16 source;
+    /** the frame/page of the file the source is (see MediaFile.getSelectedFrame) */
+    private volatile int sourceFrame;
     private volatile double proxyLongSide = 1600;
     private Image16 proxySource;
     private DisplaySurface fullSurface;
@@ -84,6 +86,8 @@ public final class ImagePreview16 {
     }
 
     private Runnable onShown;
+    /** run once after the next first render of a file (JavaFX thread) */
+    private final java.util.List<Runnable> whenShown = new java.util.ArrayList<>();
     private Consumer<Throwable> onFailed;
     private Consumer<Image16> onRendered;
     private DoubleConsumer onProgress;
@@ -96,7 +100,11 @@ public final class ImagePreview16 {
         EditPipeline.addFilterListener(changed -> {
             MediaFile f = file;
             if (f != null && changed != null && f.getName().equals(changed.getName())) {
-                refresh();
+                if (f.getSelectedFrame() != sourceFrame) {
+                    show(f);            // another frame/page of the file is edited now
+                } else {
+                    refresh();
+                }
             }
         });
         // zoom, scroll and crop code set the viewport in pixels of the shown image
@@ -110,6 +118,14 @@ public final class ImagePreview16 {
     }
 
     /** JavaFX thread, after the first render of a file. */
+    /**
+     * Runs the action once, after the next file (or the file again, e.g.
+     * another frame of it) is shown for the first time. JavaFX thread.
+     */
+    public void runWhenShown(Runnable action) {
+        whenShown.add(action);
+    }
+
     public void setOnShown(Runnable onShown) {
         this.onShown = onShown;
     }
@@ -180,6 +196,7 @@ public final class ImagePreview16 {
         final long gen = generation.incrementAndGet();
         file = f;
         source = null;
+        sourceFrame = f.getSelectedFrame();
         updateProxySize();
         pending.set(Pending.of(f));
         executor.submit(() -> {
@@ -359,6 +376,9 @@ public final class ImagePreview16 {
                     if (onShown != null) {
                         onShown.run();
                     }
+                    java.util.List<Runnable> once = new java.util.ArrayList<>(whenShown);
+                    whenShown.clear();
+                    once.forEach(Runnable::run);
                 }
             }
             copied.countDown();

@@ -324,6 +324,11 @@ public final class XmpSidecar {
         } else {
             m.deleteProperty(NS_PHOTOSLIDE, "Straighten");
         }
+        if (f.getSelectedFrame() > 0) {
+            m.setPropertyInteger(NS_PHOTOSLIDE, "Frame", f.getSelectedFrame());
+        } else {
+            m.deleteProperty(NS_PHOTOSLIDE, "Frame");
+        }
         Point2D size = f.getOrignalImageSize();
         putString(m, NS_PHOTOSLIDE, "OriginalSize", size == null ? null : join(size.getX(), size.getY()));
         m.setPropertyBoolean(NS_PHOTOSLIDE, "Stacked", f.isStacked());
@@ -465,6 +470,9 @@ public final class XmpSidecar {
         Double straighten = m.getPropertyDouble(NS_PHOTOSLIDE, "Straighten");
         f.setGeometry(new Geometry(Boolean.TRUE.equals(flipH), Boolean.TRUE.equals(flipV),
                 straighten == null ? 0 : straighten));
+        // frame/page of an animation or multipage file; missing = the first one
+        Integer frame = m.getPropertyInteger(NS_PHOTOSLIDE, "Frame");
+        f.setSelectedFrame(frame == null ? 0 : frame);
         double[] size = split(m.getPropertyString(NS_PHOTOSLIDE, "OriginalSize"), 2);
         if (size != null) {
             f.setOrignalImageSize(new Point2D(size[0], size[1]));

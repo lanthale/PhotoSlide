@@ -162,7 +162,7 @@ import org.controlsfx.control.textfield.AutoCompletionBinding;
 import org.controlsfx.control.textfield.CustomTextField;
 import org.controlsfx.control.textfield.TextFields;
 import org.kordamp.ikonli.javafx.FontIcon;
-import org.libheiffx.LibheifImage;
+import org.libheifjava.LibheifImage;
 import org.librawjava.LibrawImage;
 import org.librawdecodersettings.RawDecoderSettings;
 import org.photoslide.MarkerLayer;

@@ -1335,6 +1335,13 @@ public class MainViewController implements Initializable {
             m.setMediaType(MediaFile.MediaTypes.IMAGE);
             // RAW: same decoder, profile and base look as the editor
             Image img = EditPipeline.loadRawThumbnail(m, size);
+            if (img == null) {
+                // HEIF, animations and pages
+                org.photoslide.datamodel.MediaFileLoader.FrameThumbnail ft
+                        = org.photoslide.datamodel.MediaFileLoader.readFrameThumbnail(m, size);
+                m.setFrameInfo(ft.info());
+                img = ft.image();
+            }
             if (img == null && org.photoslide.datamodel.MediaFileLoader.isTiff(m)) {
                 // random access: a JavaFX stream would buffer the whole TIFF file
                 img = org.photoslide.datamodel.customformats.tiffsupport.TIFFImageLoader.loadScaled(m.getPathStorage(), size, size);

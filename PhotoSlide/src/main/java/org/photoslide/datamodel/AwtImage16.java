@@ -106,6 +106,16 @@ public final class AwtImage16 {
         }
     }
 
+    /**
+     * An image read by ImageIO: 16 bit per channel are kept, everything else
+     * is read as 8 bit sRGB.
+     */
+    public static Image16 fromBufferedImage(BufferedImage img) {
+        return img.getRaster().getDataBuffer().getDataType() == DataBuffer.TYPE_USHORT
+                && !(img.getColorModel() instanceof java.awt.image.IndexColorModel)
+                ? convert(img) : convert8(img);
+    }
+
     /** 8 bit, any colour model (getRGB also resolves palettes), alpha ignored. */
     private static Image16 convert8(BufferedImage img) {
         final int w = img.getWidth();
@@ -140,6 +150,30 @@ public final class AwtImage16 {
                 float r = value(px[i], linear);
                 float g = gray ? r : value(px[i + 1], linear);
                 float b = gray ? r : value(px[i + 2], linear);
+                FxImage16.toWorking(r, g, b, d, o);
+            }
+        });
+        return out;
+    }
+
+    /**
+     * 16 bit sRGB encoded samples (e.g. of libheif, ICC profile already
+     * converted to sRGB) to the working space; alpha is ignored.
+     *
+     * @param px R, G, B[, A] per pixel (or gray[, A] with 1-2 channels)
+     * @param channels 1..4
+     */
+    public static Image16 fromSrgb16(short[] px, int w, int h, int channels) {
+        final Image16 out = Image16.blank(w, h, true);
+        final short[] d = out.data();
+        final boolean gray = channels < 3;
+        IntStream.range(0, h).parallel().forEach(y -> {
+            int i = y * w * channels;
+            int o = y * w * Image16.CHANNELS;
+            for (int x = 0; x < w; x++, i += channels, o += 3) {
+                float r = DECODE[px[i] & 0xFFFF];
+                float g = gray ? r : DECODE[px[i + 1] & 0xFFFF];
+                float b = gray ? r : DECODE[px[i + 2] & 0xFFFF];
                 FxImage16.toWorking(r, g, b, d, o);
             }
         });

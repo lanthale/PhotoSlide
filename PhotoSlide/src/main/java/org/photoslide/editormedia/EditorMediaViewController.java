@@ -101,6 +101,7 @@ public class EditorMediaViewController implements Initializable {
     @FXML
     private Button showGridViewButton;
     private PopOver mediaGridView;
+    private FramePlayer framePlayer;
 
     @Override
     public void initialize(URL url, ResourceBundle rb) {
@@ -123,6 +124,8 @@ public class EditorMediaViewController implements Initializable {
             return EditPipeline.sampleBelow(selectedMediaFile, source, Integer.MAX_VALUE, x, y);
         });
         viewTools = new ViewTools(editorToolBar, editorImageView, stackPane, preview, cropOverlay, regionOverlay);
+        // animations and pages (HEIF sequences/bursts, animated WebP, multipage TIFF)
+        framePlayer = new FramePlayer(stackPane, editorImageView, preview);
         // the sampler of the tools panel follows the mouse
         stackPane.addEventFilter(MouseEvent.MOUSE_MOVED, e -> {
             if (editorToolsController != null) {
@@ -260,6 +263,7 @@ public class EditorMediaViewController implements Initializable {
         }
         stackPane.requestFocus();
         selectedMediaFile = f;
+        framePlayer.setFile(f.getLoadingError() ? null : f);
         if (f.getMediaType() != MediaFile.MediaTypes.IMAGE || f.getLoadingError()) {
             viewTools.setFile(null);
             preview.clear();
@@ -288,10 +292,12 @@ public class EditorMediaViewController implements Initializable {
             factory.shutdown();
         }
         executor.shutdownNow();
+        framePlayer.shutdown();
         preview.shutdown();
     }
 
     public void resetUI() {
+        framePlayer.stop();
         imageProgress.progressProperty().unbind();
         imageProgress.setProgress(0);
         editorImageView.setImage(null);

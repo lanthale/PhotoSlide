@@ -32,6 +32,11 @@ public final class FxImage16 {
         final int h = (int) img.getHeight();
         final int[] argb = new int[w * h];
         img.getPixelReader().getPixels(0, 0, w, h, PixelFormat.getIntArgbInstance(), argb, 0, w);
+        return fromArgb(argb, w, h);
+    }
+
+    /** sRGB 0xAARRGGBB pixels, rows without padding; alpha is ignored. */
+    public static Image16 fromArgb(int[] argb, int w, int h) {
         final Image16 out = Image16.blank(w, h, true);
         final short[] d = out.data();
         IntStream.range(0, h).parallel().forEach(y -> {

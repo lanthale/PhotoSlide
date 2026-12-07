@@ -42,7 +42,15 @@ public final class SourceCache {
      * until it is available. Any thread except the JavaFX thread.
      */
     public static Image16 get(Path path, Loader loader) throws IOException {
-        String key = path.toAbsolutePath() + "|" + Files.getLastModifiedTime(path).toMillis();
+        return get(path, 0, loader);
+    }
+
+    /**
+     * Like get(path, loader) for one frame/page of an animation or multipage
+     * file (0 = the first one).
+     */
+    public static Image16 get(Path path, int frame, Loader loader) throws IOException {
+        String key = path.toAbsolutePath() + "|" + Files.getLastModifiedTime(path).toMillis() + "|" + frame;
         CompletableFuture<Image16> future;
         boolean owner = false;
         synchronized (ENTRIES) {

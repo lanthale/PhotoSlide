@@ -25,6 +25,7 @@ import javafx.scene.text.Font;
 import org.controlsfx.control.GridCell;
 import org.kordamp.ikonli.javafx.FontIcon;
 import org.photoslide.datamodel.MediaFile.MediaTypes;
+import org.photoslide.datamodel.multiframe.FrameInfo;
 
 /**
  *
@@ -213,11 +214,38 @@ public class MediaGridCell extends GridCell<MediaFile> {
                 setRatingNode(item.getRatingProperty().get());
                 setBookmarked(item.isBookmarked());
                 setStacked(item.isStacked(), item.getStackPos());
+                setFrameBadge(item.getFrameInfo());
                 if (item.deletedProperty().getValue() == true) {
                     setDeletedNode();
                 }
             }
         }
+    }
+
+    /**
+     * Badge top right for animations (play symbol) and files with several
+     * images/pages (number of images).
+     */
+    private void setFrameBadge(FrameInfo info) {
+        if (info == null || !info.isMulti()) {
+            return;
+        }
+        Label badge = new Label();
+        badge.setId("frame-badge");
+        badge.setMouseTransparent(false);
+        if (info.isAnimation()) {
+            badge.setGraphic(new FontIcon("fa-play-circle"));
+            Tooltip.install(badge, new Tooltip(I18n.t("cell.animation")));
+        } else {
+            badge.setGraphic(new FontIcon("fa-clone"));
+            badge.setText(String.valueOf(info.count()));
+            Tooltip.install(badge, new Tooltip(I18n.t("cell.pages", info.count())));
+        }
+        VBox vb = new VBox(badge);
+        vb.setAlignment(Pos.TOP_RIGHT);
+        vb.setPickOnBounds(false);
+        vb.setPadding(new Insets(2, 4, 0, 0));
+        rootPane.getChildren().add(vb);
     }
 
     public final void setMedia(MediaFile item) {

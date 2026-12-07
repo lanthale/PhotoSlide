@@ -34,7 +34,9 @@ import org.photoslide.datamodel.FilterChain16;
 import org.photoslide.datamodel.FxImage16;
 import org.photoslide.datamodel.Image16;
 import org.photoslide.datamodel.MediaFile;
+import org.photoslide.datamodel.MediaFileLoader;
 import org.photoslide.datamodel.RenderContext;
+import org.photoslide.datamodel.multiframe.FrameSources16;
 
 /**
  * The one way from a media file to a displayed or exported image: load the
@@ -73,7 +75,8 @@ public final class EditPipeline {
      * progress is reported and the call waits for that result.
      */
     public static Image16 loadSource(MediaFile file, DoubleConsumer progress) throws IOException {
-        return SourceCache.get(file.getPathStorage(), () -> loadSourceUncached(file, progress));
+        int frame = file.getSelectedFrame();
+        return SourceCache.get(file.getPathStorage(), frame, () -> loadSourceUncached(file, frame, progress));
     }
 
     /**
@@ -92,6 +95,14 @@ public final class EditPipeline {
      * on the loading thread).
      */
     public static Image16 loadSourceUncached(MediaFile file, DoubleConsumer progress) throws IOException {
+        return loadSourceUncached(file, file.getSelectedFrame(), progress);
+    }
+
+    /**
+     * Like loadSourceUncached(file, progress) for the frame/page of an
+     * animation or multipage file (0 = the first one, also for other files).
+     */
+    private static Image16 loadSourceUncached(MediaFile file, int frameIndex, DoubleConsumer progress) throws IOException {
         Path path = file.getPathStorage();
         progress.accept(0);
         if (file.isRawImage() && !file.isHEIFImage()) {
@@ -111,6 +122,11 @@ public final class EditPipeline {
                     LOG.log(Level.FINE, "{0} is not a RAW file, using JavaFX", path);
                 }
             }
+        }
+        // HEIF/AVIF (16 bit), frames of animations, pages of multipage files
+        Image16 frame = FrameSources16.readForEdit(path, frameIndex, progress);
+        if (frame != null) {
+            return frame;
         }
         String lower = path.getFileName().toString().toLowerCase();
         if (lower.endsWith(".tif") || lower.endsWith(".tiff") || lower.endsWith(".png")) {
@@ -516,12 +532,57 @@ public final class EditPipeline {
         save(file);
     }
 
+    /**
+     * Uses another frame/page of an animation or multipage file for editing
+     * and export (JavaFX thread). The tools stay; the crop is reset if the
+     * page has another size than the one edited so far (pages of a TIFF),
+     * frames of an animation all have the same size. Recorded as a history
+     * step and saved; all views reload the photo.
+     *
+     * @param onDone runs on the JavaFX thread after the change, may be null
+     */
+    public static void chooseFrame(MediaFile file, int frame, Runnable onDone) {
+        int old = file.getSelectedFrame();
+        if (frame == old || frame < 0) {
+            return;
+        }
+        boolean sameSize = file.getFrameInfo().isAnimation();
+        Thread.ofVirtual().start(() -> {
+            int[] oldSize = sameSize ? null : FrameSources16.frameSize(file.getPathStorage(), old);
+            int[] newSize = sameSize ? null : FrameSources16.frameSize(file.getPathStorage(), frame);
+            boolean resetCrop = !sameSize && (oldSize == null || newSize == null
+                    || oldSize[0] != newSize[0] || oldSize[1] != newSize[1]);
+            javafx.application.Platform.runLater(() -> {
+                if (file.getSelectedFrame() != old) {
+                    return;                     // changed meanwhile
+                }
+                file.setSelectedFrame(frame);
+                if (resetCrop) {
+                    file.setCropView(null);
+                    file.setOrignalImageSize(newSize == null ? null
+                            : new javafx.geometry.Point2D(newSize[0], newSize[1]));
+                }
+                EditHistory history = EditHistory.peek(file);
+                if (history != null) {
+                    history.labelNext(I18n.t("history.frame", frame + 1));
+                    history.record(file);
+                }
+                editsRestored(file);            // views redraw (the previews load the frame), saved
+                if (onDone != null) {
+                    onDone.run();
+                }
+            });
+        });
+    }
+
     /** Saves the edits in the background (several changes in a row are saved once). */
     private static void save(MediaFile file) {
         if (PENDING_SAVES.add(file)) {
             SAVER.submit(() -> {
                 PENDING_SAVES.remove(file);
                 file.saveEdits();
+                // another frame/page chosen (also by undo): new thumbnail
+                MediaFileLoader.updateFrameThumbnail(file);
                 // thumbnails follow once per burst of changes, not on every slider step
                 javafx.application.Platform.runLater(file::thumbnailChanged);
             });

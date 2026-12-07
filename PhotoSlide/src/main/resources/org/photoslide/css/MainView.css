@@ -28,6 +28,31 @@
     -fx-icon-color: #9f9f9f;
 }
 
+#frame-badge {
+    -fx-font-size: 9;
+    -fx-text-fill: #e0e0e0;
+    -fx-background-color: rgba(40, 40, 40, .65);
+    -fx-background-radius: 3;
+    -fx-padding: 1 3 1 3;
+    -fx-graphic-text-gap: 3;
+}
+
+#frame-badge .ikonli-font-icon {
+    -fx-icon-size: 10;
+    -fx-icon-color: #e0e0e0;
+}
+
+#frame-bar {
+    -fx-background-color: rgba(30, 30, 30, .7);
+    -fx-background-radius: 6;
+    -fx-padding: 3 8 3 8;
+    -fx-spacing: 6;
+}
+
+#frame-bar .label {
+    -fx-text-fill: #e0e0e0;
+}
+
 #map-icon {
     -fx-icon-size: 32;    
     -fx-icon-color: blue;

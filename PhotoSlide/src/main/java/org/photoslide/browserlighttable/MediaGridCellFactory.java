@@ -299,6 +299,7 @@ public class MediaGridCellFactory implements Callback<GridView<MediaFile>, GridC
         if (selectionModel.selectionCount() > 1) {
             lightController.getPlayIcon().setVisible(false);
             lightController.getImageView().setImage(null);
+            lightController.getFramePlayer().stop();
             lightController.getMediaView().setMediaPlayer(null);
             lightController.getTitleLabel().setVisible(false);
             lightController.getCameraLabel().setVisible(false);
@@ -310,6 +311,7 @@ public class MediaGridCellFactory implements Callback<GridView<MediaFile>, GridC
             cancleImageTask();
             lightController.getPlayIcon().setVisible(false);
             lightController.getImageView().setImage(null);
+            lightController.getFramePlayer().stop();
             lightController.getImageView().setViewport(null);
             lightController.getMediaView().setMediaPlayer(null);
             lightController.getTitleLabel().setVisible(false);
@@ -346,6 +348,7 @@ public class MediaGridCellFactory implements Callback<GridView<MediaFile>, GridC
         if (lightController.getShowPreviewPaneToggle().isSelected() == false) {
             lightController.getPlayIcon().setVisible(false);
             lightController.getImageView().setImage(null);
+            lightController.getFramePlayer().stop();
             lightController.getMediaView().setMediaPlayer(null);
             lightController.getTitleLabel().setVisible(false);
             lightController.getCameraLabel().setVisible(false);
@@ -358,6 +361,7 @@ public class MediaGridCellFactory implements Callback<GridView<MediaFile>, GridC
 
         lightController.getPlayIcon().setVisible(false);
         lightController.getImageView().setImage(null);
+        lightController.getFramePlayer().stop();
         lightController.getMediaView().setMediaPlayer(null);
         switch (selectedMediaItem.getMediaType()) {
             case VIDEO:
@@ -405,6 +409,7 @@ public class MediaGridCellFactory implements Callback<GridView<MediaFile>, GridC
                 metadataController.setSelectedFile(selectedMediaItem);
                 lightController.getImageProgress().progressProperty().unbind();
                 lightController.getImageView().setImage(null);
+                lightController.getFramePlayer().stop();
                 lightController.getInvalidStackPane().setVisible(false);
                 lightController.getImageView().setVisible(true);
                 lightController.getImageView().setCache(true);
@@ -492,6 +497,7 @@ public class MediaGridCellFactory implements Callback<GridView<MediaFile>, GridC
         if (selectedMediaItem.getLoadingError() == true) {
             lightController.getImageProgress().setVisible(false);
             lightController.getImageView().setImage(null);
+            lightController.getFramePlayer().stop();
             return;
         }
         imageLoaded = true;
@@ -499,6 +505,7 @@ public class MediaGridCellFactory implements Callback<GridView<MediaFile>, GridC
         lightController.getImageProgress().progressProperty().unbind();
         lightController.getImageProgress().setProgress(0);
         lightController.getPreview().show(selectedMediaItem);
+        lightController.getFramePlayer().setFile(selectedMediaItem);
 
         // crop in pixels of the original; the preview scales it to the shown image
         lightController.getPreview().setViewport(selectedCell.getItem().getCropView());
@@ -570,6 +577,7 @@ public class MediaGridCellFactory implements Callback<GridView<MediaFile>, GridC
             imageLoaded = false;
         }
         lightController.getImageView().setImage(null);
+        lightController.getFramePlayer().stop();
         lightController.getImageView().setViewport(null);
         lightController.getTitleLabel().setVisible(false);
         lightController.getCameraLabel().setVisible(false);
@@ -643,12 +651,14 @@ public class MediaGridCellFactory implements Callback<GridView<MediaFile>, GridC
 
     public void cancleTask() {
         lightController.getPreview().clear();
+        lightController.getFramePlayer().stop();
         metadataController.cancelTasks();
         fileLoader.cancleTasks();
     }
 
     private void cancleImageTask() {
         lightController.getPreview().clear();
+        lightController.getFramePlayer().stop();
         metadataController.cancelTasks();
     }
 

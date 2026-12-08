@@ -147,7 +147,7 @@ public final class FramePlayer {
     public void setFile(MediaFile f) {
         stop();
         file = f;
-        info = f == null || f.getMediaType() != MediaFile.MediaTypes.IMAGE ? FrameInfo.SINGLE : f.getFrameInfo();
+        info = f == null || f.getMediaType() != MediaFile.MediaTypes.IMAGE || f.getFrameInfo() == null ? FrameInfo.SINGLE : f.getFrameInfo();
         bar.setVisible(info.isMulti());
         playButton.setVisible(info.isAnimation());
         playButton.setManaged(info.isAnimation());
@@ -449,6 +449,9 @@ public final class FramePlayer {
         }
         if (!controls) {
             return;
+        }
+        if (info == null) {
+            info = FrameInfo.SINGLE;
         }
         if (!info.isMulti()) {
             label.setText("");

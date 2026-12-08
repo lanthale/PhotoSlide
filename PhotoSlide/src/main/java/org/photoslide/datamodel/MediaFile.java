@@ -196,6 +196,8 @@ public class MediaFile implements Serializable {
         orignalImageSize = null;
         cropView = null;
         geometry = Geometry.NONE;
+        // field initializers do not run when a cached MediaFile is deserialized
+        frameInfo = org.photoslide.datamodel.multiframe.FrameInfo.SINGLE;
     }
 
     /**
@@ -637,7 +639,8 @@ public class MediaFile implements Serializable {
      * thumbnail is loaded
      */
     public org.photoslide.datamodel.multiframe.FrameInfo getFrameInfo() {
-        return frameInfo;
+        org.photoslide.datamodel.multiframe.FrameInfo fi = frameInfo;
+        return fi == null ? org.photoslide.datamodel.multiframe.FrameInfo.SINGLE : fi;
     }
 
     public void setFrameInfo(org.photoslide.datamodel.multiframe.FrameInfo frameInfo) {

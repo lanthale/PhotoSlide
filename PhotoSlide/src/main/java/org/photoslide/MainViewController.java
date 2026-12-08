@@ -188,7 +188,9 @@ public class MainViewController implements Initializable {
     }
 
     private static final ModuleSpec MAP_MODULE = new ModuleSpec("map", "MapView.fxml",
-            List.of(MapViewController.class));
+            // the globe (JOGL/WorldWind) is loaded when its tab is shown the first time
+            List.of(MapViewController.class, org.photoslide.map.Map2DPane.class,
+                    org.photoslide.map.PhotoMapLayer.class, com.gluonhq.maps.MapView.class));
     private static final ModuleSpec COMPOSITION_MODULE = new ModuleSpec("compositions", "CompositionView.fxml",
             List.of(CompositionViewController.class));
     private static final ModuleSpec SLIDESHOW_MODULE = new ModuleSpec("slideshow", "SlideshowView.fxml",

@@ -406,3 +406,29 @@
 .label.metadata-entry {
     -fx-font-size: 8pt;
 }
+
+/* map module: toolbar with the 2D/3D switch, the map in a frame */
+.map-toolbar {
+    -fx-min-height: 48px;
+}
+.map-view-button {
+    -fx-font-size: 15px;
+    -fx-text-fill: #c8c8c8;
+}
+.map-view-button .ikonli-font-icon {
+    -fx-icon-color: #c8c8c8;
+}
+.map-view-button:selected .ikonli-font-icon {
+    -fx-icon-color: orange;
+}
+.label.map-info {
+    -fx-text-fill: #9f9f9f;
+}
+.map-frame {
+    -fx-background-color: rgb(40, 40, 40);
+    -fx-background-radius: 6;
+}
+.label.map-credits {
+    -fx-font-size: 10px;
+    -fx-text-fill: #8a8a8a;
+}

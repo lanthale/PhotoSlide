@@ -52,6 +52,7 @@ public class MarkerLayer extends MapLayer {
     }
     
     public void removeAllPoints(){
+        points.forEach(p -> getChildren().remove(p.getValue()));
         points.clear();
         this.markDirty();
     }

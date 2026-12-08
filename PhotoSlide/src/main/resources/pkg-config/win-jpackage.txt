@@ -29,6 +29,10 @@
 --java-options --add-exports=javafx.graphics/com.sun.javafx.iio.common=ALL-UNNAMED
 --java-options --add-exports=javafx.graphics/com.sun.javafx.application=ALL-UNNAMED
 --java-options --add-exports=javafx.graphics/com.sun.glass.ui=ALL-UNNAMED
+--java-options --add-opens=javafx.graphics/com.sun.javafx.tk=ALL-UNNAMED
+--java-options --add-opens=javafx.graphics/com.sun.javafx.tk.quantum=ALL-UNNAMED
+--java-options --add-opens=javafx.graphics/com.sun.glass.ui=ALL-UNNAMED
+--java-options --add-opens=javafx.graphics/javafx.stage=ALL-UNNAMED
 --java-options --add-exports=javafx.graphics/com.sun.javafx.iio=ALL-UNNAMED
 --java-options --add-exports=javafx.graphics/com.sun.javafx.iio.common=ALL-UNNAMED
 --java-options --add-opens=java.base/java.net=ALL-UNNAMED

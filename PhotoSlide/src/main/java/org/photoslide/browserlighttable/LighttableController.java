@@ -31,10 +31,12 @@ import java.net.URL;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import org.photoslide.browsercollections.library.Libraries;
+import org.photoslide.browsercollections.library.LibraryExport;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Iterator;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.ResourceBundle;
@@ -478,16 +480,9 @@ public class LighttableController implements Initializable {
             // only the keys handled here are consumed: the others (e.g. the menu
             // accelerators for rotate left/right) must reach the scene
             if (keyCombinationMetaC.match(t)) {
-                final Clipboard clipboard = Clipboard.getSystemClipboard();
-                final ClipboardContent content = new ClipboardContent();
-
-                List<File> fileList = new ArrayList<>();
-                Set<MediaFile> selection = factory.getSelectionModel().getSelection();
-                selection.forEach((k) -> {
-                    fileList.add(new File(((MediaFile) k).getName()));
-                });
-                content.putFiles(fileList);
-                clipboard.setContent(content);
+                // same as the copy button: full paths, sidecars, original
+                // names for files of a photo library
+                copyAction();
                 t.consume();
                 return;
             }
@@ -514,7 +509,11 @@ public class LighttableController implements Initializable {
         });
         imageGrid.setOnDragDetected((t) -> {
             /* drag was detected, start a drag-and-drop gesture*/
-            Dragboard db = imageGrid.startDragAndDrop(TransferMode.ANY);
+            // files of a photo library may only be copied: a move (the default
+            // of Finder/Explorer on the same volume) would take them out of the library
+            Dragboard db = Libraries.isReadOnly(selectedPath)
+                    ? imageGrid.startDragAndDrop(TransferMode.COPY)
+                    : imageGrid.startDragAndDrop(TransferMode.ANY);
             final ClipboardContent content = new ClipboardContent();
             Set<File> fileSet = new LinkedHashSet<>();
             Set<MediaFile> selection = factory.getSelectionModel().getSelection();
@@ -1418,7 +1417,27 @@ public class LighttableController implements Initializable {
         final List<MediaFile> selected = filteredMediaList.stream().filter(MediaFile::isSelected).toList();
         Thread.ofVirtual().start(() -> {
             Set<File> files = new LinkedHashSet<>();
+            // files of a photo library are put on the clipboard as copies with
+            // their original names (the library stores them under an id)
+            Path staging = null;
+            Set<String> usedNames = new HashSet<>();
             for (MediaFile mfile : selected) {
+                Path file = mfile.getPathStorage();
+                if (Libraries.isReadOnly(file)) {
+                    try {
+                        if (staging == null) {
+                            staging = LibraryExport.newStagingFolder();
+                        }
+                        for (Path copied : LibraryExport.copyWithOriginalName(file, mfile.getDisplayName(),
+                                staging, usedNames, LibraryExport.defaultOptions())) {
+                            files.add(copied.toFile());
+                        }
+                        continue;
+                    } catch (IOException ex) {
+                        Logger.getLogger(LighttableController.class.getName()).log(Level.WARNING,
+                                "Cannot copy " + file + " with its original name", ex);
+                    }
+                }
                 addWithSidecars(files, mfile);
             }
             final List<File> filesForClipboard = new ArrayList<>(files);
@@ -1426,7 +1445,7 @@ public class LighttableController implements Initializable {
                 final ClipboardContent content = new ClipboardContent();
                 content.putFiles(filesForClipboard);
                 Clipboard.getSystemClipboard().setContent(content);
-                pasteButton.setDisable(false);
+                pasteButton.setDisable(Libraries.isReadOnly(selectedPath));
                 mainController.getStatusLabelLeft().setText(I18n.t("lighttable.copyClipboardDone"));
                 util.hideNodeAfterTime(mainController.getStatusLabelLeft(), 3, true);
             });

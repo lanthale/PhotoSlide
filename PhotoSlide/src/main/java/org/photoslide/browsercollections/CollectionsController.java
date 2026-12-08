@@ -30,11 +30,13 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.ResourceBundle;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -99,6 +101,7 @@ import org.kordamp.ikonli.javafx.FontIcon;
 import org.kordamp.ikonli.javafx.StackedFontIcon;
 import org.photoslide.ThreadFactoryBuilder;
 import org.photoslide.browsercollections.library.Libraries;
+import org.photoslide.browsercollections.library.LibraryExport;
 import org.photoslide.browsercollections.library.LibraryNode;
 import org.photoslide.browsercollections.library.LibraryProvider;
 import org.photoslide.browsercollections.library.SystemPicturesFolders;
@@ -139,6 +142,8 @@ public class CollectionsController implements Initializable {
     private LinkedHashMap<String, String> collectionStorageSearchIndex;
     private int activeAccordionPane;
     private Path clipboardPath;
+    /** set if the copied element is a node of a photo library (clipboardPath is then virtual) */
+    private LibraryNode clipboardLibraryNode;
     private ClipboardMode clipboardMode;
 
     private MainViewController mainController;
@@ -1259,6 +1264,7 @@ public class CollectionsController implements Initializable {
         ObservableList<TreeItem<PathItem>> selectedItems = treeView.getSelectionModel().getSelectedItems();
         TreeItem<PathItem> item = selectedItems.get(0);
         clipboardPath = item.getValue().getFilePath();
+        clipboardLibraryNode = null;
         clipboardMode = ClipboardMode.CUT;
         pasteMenu.setDisable(false);
         treeView.getSelectionModel().clearSelection();
@@ -1269,18 +1275,30 @@ public class CollectionsController implements Initializable {
 
     @FXML
     private void copyEventAction(ActionEvent event) {
-        if (refuseReadOnly() || checkIfElementInTreeSelected(I18n.t("coll.selectToCopy"))) {
+        if (accordionPane.getExpandedPane() == null || checkIfElementInTreeSelected(I18n.t("coll.selectToCopy"))) {
             return;
         }
         TreeView<PathItem> treeView = (TreeView<PathItem>) accordionPane.getExpandedPane().getContent();
         ObservableList<TreeItem<PathItem>> selectedItems = treeView.getSelectionModel().getSelectedItems();
         TreeItem<PathItem> item = selectedItems.get(0);
+        // a node of a photo library may be copied (out of the library): its
+        // media files are copied into a new event on paste
+        LibraryNode node = item.getValue().getLibraryNode();
+        if (node == null && refuseReadOnly()) {
+            return;
+        }
+        if (node != null && node.kind() == LibraryNode.Kind.FOLDER) {
+            showCollectionAlert(AlertType.INFORMATION, I18n.t("coll.libraryNothingToCopy"));
+            return;
+        }
         clipboardPath = item.getValue().getFilePath();
+        clipboardLibraryNode = node;
         clipboardMode = ClipboardMode.COPY;
         pasteMenu.setDisable(false);
         treeView.getSelectionModel().clearSelection();
         mainController.getStatusLabelLeft().setVisible(true);
-        mainController.getStatusLabelLeft().setText(I18n.t("coll.copyCollection", clipboardPath.getFileName().toString()));
+        String shownName = node != null ? LibraryExport.folderName(node.name()) : clipboardPath.getFileName().toString();
+        mainController.getStatusLabelLeft().setText(I18n.t("coll.copyCollection", shownName));
         util.hideNodeAfterTime(mainController.getStatusLabelLeft(), 3, true);
     }
 
@@ -1362,10 +1380,12 @@ public class CollectionsController implements Initializable {
 
     @FXML
     private void pasteEventAction(ActionEvent event) {
-        if (refuseReadOnly()) {
+        if (accordionPane.getExpandedPane() == null || clipboardPath == null || refuseReadOnly()
+                || checkIfElementInTreeSelected(I18n.t("coll.selectToPaste"))) {
             return;
         }
         Path sourceFilePath = clipboardPath;
+        LibraryNode sourceLibraryNode = clipboardLibraryNode;
 
         TreeView<PathItem> treeView = (TreeView<PathItem>) accordionPane.getExpandedPane().getContent();
         ObservableList<TreeItem<PathItem>> selectedItems = treeView.getSelectionModel().getSelectedItems();
@@ -1395,6 +1415,9 @@ public class CollectionsController implements Initializable {
                                 Files.delete(dir);
                             }
                         }
+                    } else if (sourceLibraryNode != null) {
+                        //copy out of a photo library: the media files of the node
+                        copyLibraryNode(sourceFilePath, sourceLibraryNode, targetPath);
                     } else {
                         //copy
                         final Path targetFinalPath = Paths.get(targetPath.toString(), sourceFilePath.getFileName().toString());
@@ -1429,6 +1452,48 @@ public class CollectionsController implements Initializable {
         });
         executor.submit(taskPaste);
         mainController.getTaskProgressView().getTasks().add(taskPaste);
+    }
+
+    /**
+     * Copies the media files of a node of a photo library into a new event
+     * below the target: a folder named like the node, the files under their
+     * original names with their sidecars. Not on the FX thread.
+     */
+    private void copyLibraryNode(Path source, LibraryNode node, Path targetFolder) throws IOException {
+        Libraries.NodeRef ref = Libraries.nodeOf(source);
+        if (ref == null) {
+            throw new IOException("Not a node of a photo library: " + source);
+        }
+        LibraryProvider provider = ref.provider();
+        List<Path> files = provider.assets(ref.nodeId());
+        if (files.isEmpty()) {
+            throw new IOException(I18n.t("coll.libraryNothingToCopy"));
+        }
+        Path folder = targetFolder.resolve(LibraryExport.folderName(node.name()));
+        Files.createDirectories(folder);
+        Set<String> usedNames = new HashSet<>();
+        int count = files.size();
+        int failed = 0;
+        for (int i = 0; i < count; i++) {
+            Path file = files.get(i);
+            String originalName = provider.displayName(file);
+            String shown = originalName != null ? originalName : file.getFileName().toString();
+            double progress = (double) i / count;
+            Platform.runLater(() -> {
+                mainController.getProgressbarLabel().setText(I18n.t("coll.copyItem", shown));
+                mainController.getProgressbar().setProgress(progress);
+            });
+            try {
+                LibraryExport.copyWithOriginalName(file, originalName, folder, usedNames, LibraryExport.defaultOptions());
+            } catch (IOException ex) {
+                // e.g. a file removed by Photos meanwhile: copy the others
+                failed++;
+                Logger.getLogger(CollectionsController.class.getName()).log(Level.WARNING, "Cannot copy " + file, ex);
+            }
+        }
+        if (failed == count) {
+            throw new IOException("No file of " + node.name() + " could be copied");
+        }
     }
 
     public void copyMoveFolder(Path source, Path target, ClipboardMode mode, CopyOption... options)

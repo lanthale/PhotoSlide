@@ -22,11 +22,20 @@ class GlobeNavigator extends MouseAdapter {
 
     private static final double MIN_ZOOM = 150;
     private static final double MAX_ZOOM = 4.0e7;
+    /** Zoom factor per notch of a mouse wheel. */
+    private static final double WHEEL_ZOOM_STEP = 1.12;
+    /** Zoom factor per unit of a trackpad scroll event (many come per gesture). */
+    private static final double TRACKPAD_ZOOM_STEP = 1.015;
+    /** Wheel events closer together than this belong to a trackpad gesture. */
+    private static final long WHEEL_STREAM_MS = 40;
+    /** Accelerated or momentum events can be large: at most this many units per event. */
+    private static final double MAX_WHEEL_AMOUNT = 3;
 
     private final NewtWorldWindow wwd;
     private final BiConsumer<Object, Point> onPicked;
     private int lastX, lastY;
     private boolean rotating;
+    private long lastWheelMs;
 
     /**
      * @param onPicked gets the user object of the clicked renderable and the
@@ -113,11 +122,22 @@ class GlobeNavigator extends MouseAdapter {
             return;
         }
         float[] rot = e.getRotation();
-        float amount = rot[1] != 0 ? rot[1] : rot[0];
+        // vertical only: a sideways swipe on the trackpad does not zoom
+        // (shift + wheel turns into a horizontal rotation on macOS)
+        float amount = rot[1] != 0 ? rot[1] : (e.isShiftDown() ? rot[0] : 0);
         if (amount == 0) {
             return;
         }
-        double factor = Math.pow(1.12, -amount);
+        // a trackpad (two fingers) sends a dense stream of events, with
+        // momentum after the fingers lift: each of them zooms much less than
+        // a notch of a mouse wheel, else the globe races away
+        long now = e.getWhen();
+        boolean stream = now - lastWheelMs < WHEEL_STREAM_MS;
+        lastWheelMs = now;
+        double step = stream ? TRACKPAD_ZOOM_STEP : WHEEL_ZOOM_STEP;
+        // the first event of a gesture counts as one notch at most
+        double max = stream ? MAX_WHEEL_AMOUNT : 1;
+        double factor = Math.pow(step, -clamp(amount, -max, max));
         view.setZoom(clamp(view.getZoom() * factor, MIN_ZOOM, MAX_ZOOM));
         wwd.redraw();
     }

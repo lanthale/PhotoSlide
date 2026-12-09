@@ -69,6 +69,32 @@ public class PhotoMapLayer extends MapLayer {
         markDirty();
     }
 
+    /**
+     * The photo whose dot is at this point (in the coordinates of this
+     * layer), the nearest if several; null if none.
+     */
+    public GeoPhoto photoAt(Point2D point) {
+        double max = (DOT_RADIUS + 3) * (DOT_RADIUS + 3);
+        GeoPhoto best = null;
+        double bestDist = Double.MAX_VALUE;
+        for (GeoEvent event : events) {
+            for (GeoPhoto photo : event.getPhotos()) {
+                Point2D p = getMapPoint(photo.lat(), photo.lon());
+                if (p == null) {
+                    continue;
+                }
+                double dx = p.getX() - point.getX();
+                double dy = p.getY() - point.getY();
+                double d = dx * dx + dy * dy;
+                if (d <= max && d < bestDist) {
+                    best = photo;
+                    bestDist = d;
+                }
+            }
+        }
+        return best;
+    }
+
     /** The route (photos in time order) of this event, null for none. */
     public void setRouteEvent(GeoEvent event) {
         this.routeEvent = event;
@@ -97,6 +123,15 @@ public class PhotoMapLayer extends MapLayer {
         }
         GraphicsContext g = canvas.getGraphicsContext2D();
         g.clearRect(0, 0, w, h);
+        // the photos of each event joined in the order they were taken:
+        // an open line from the first to the last photo, no loop back
+        g.setStroke(PHOTO_COLOR.deriveColor(0, 1, 1, 0.75));
+        g.setLineWidth(1.5);
+        for (GeoEvent event : events) {
+            if (event != routeEvent) {
+                strokeTrack(g, event);
+            }
+        }
         g.setFill(PHOTO_COLOR);
         g.setStroke(Color.WHITE);
         g.setLineWidth(1);
@@ -125,6 +160,28 @@ public class PhotoMapLayer extends MapLayer {
             flag.icon().setVisible(p.getX() > -FlagShape.WIDTH && p.getY() > -FlagShape.HEIGHT
                     && p.getX() < w + FlagShape.WIDTH && p.getY() < h + FlagShape.HEIGHT);
         }
+    }
+
+    private void strokeTrack(GraphicsContext g, GeoEvent event) {
+        List<GeoPhoto> photos = event.getPhotos();
+        if (photos.size() < 2) {
+            return;
+        }
+        g.beginPath();
+        boolean first = true;
+        for (GeoPhoto photo : photos) {
+            Point2D p = getMapPoint(photo.lat(), photo.lon());
+            if (p == null) {
+                continue;
+            }
+            if (first) {
+                g.moveTo(p.getX(), p.getY());
+                first = false;
+            } else {
+                g.lineTo(p.getX(), p.getY());
+            }
+        }
+        g.stroke();
     }
 
     private void drawRoute(GraphicsContext g, GeoEvent event) {

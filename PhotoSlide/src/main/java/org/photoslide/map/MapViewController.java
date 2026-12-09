@@ -7,7 +7,10 @@ import java.util.ResourceBundle;
 import java.util.concurrent.CompletableFuture;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import java.time.Month;
+import java.time.format.TextStyle;
 import javafx.application.Platform;
+import javafx.beans.binding.Bindings;
 import javafx.concurrent.Task;
 import javafx.event.ActionEvent;
 import javafx.fxml.FXML;
@@ -64,6 +67,8 @@ public class MapViewController implements Initializable, ViewModule {
     public void initialize(URL url, ResourceBundle rb) {
         map2D = new Map2DPane((event, screenPos) -> showEvent(event, map2D, screenPos));
         map3D = new Map3DPane((event, screenPos) -> showEvent(event, map3D, screenPos));
+        map2D.setOnPhotoClicked((photo, screenPos) -> showPhoto(photo, map2D, screenPos));
+        map3D.setOnPhotoClicked((photo, screenPos) -> showPhoto(photo, map3D, screenPos));
         map3D.setOnFlyStart(() -> {
             if (popup != null) {
                 popup.hide();
@@ -71,7 +76,11 @@ public class MapViewController implements Initializable, ViewModule {
         });
         // the globe's imagery credits (WorldWind's own credit display needs AWT),
         // in the margin below the globe, which is a native window above all nodes
-        Label credits = new Label(I18n.t("mapView.globeAttribution"));
+        Label credits = new Label();
+        // the month of the Blue Marble imagery (season of the photos)
+        credits.textProperty().bind(Bindings.createStringBinding(() -> I18n.t("mapView.globeAttribution",
+                Month.of(map3D.imageryMonthProperty().get()).getDisplayName(TextStyle.FULL, I18n.locale())),
+                map3D.imageryMonthProperty()));
         credits.getStyleClass().add("map-credits");
         credits.setTranslateY(17);
         credits.visibleProperty().bind(map3D.visibleProperty());
@@ -162,6 +171,13 @@ public class MapViewController implements Initializable, ViewModule {
         loadingIndicator.visibleProperty().bind(task.runningProperty());
         loadTask = task;
         Thread.ofVirtual().name("map-data").start(task);
+    }
+
+    private void showPhoto(GeoPhoto photo, Node owner, Point2D screenPos) {
+        if (popup != null && popup.isShowing()) {
+            popup.hide();
+        }
+        popup = PhotoPopup.show(photo, owner, screenPos, mainController);
     }
 
     private void showEvent(GeoEvent event, Node owner, Point2D screenPos) {

@@ -115,7 +115,7 @@ final class EventPhotosPopup {
     }
 
     /** The popup opens towards the larger free space beside the flag. */
-    private static PopOver.ArrowLocation arrowFor(Node owner, Point2D screenPos) {
+    static PopOver.ArrowLocation arrowFor(Node owner, Point2D screenPos) {
         javafx.geometry.Bounds b = owner.localToScreen(owner.getLayoutBounds());
         if (b == null) {
             return PopOver.ArrowLocation.TOP_CENTER;
@@ -146,6 +146,34 @@ final class EventPhotosPopup {
                 String.format(I18n.locale(), "%.1f", event.getRouteLengthKm()));
     }
 
+    /** The media file of a photo as the grids and the preview need it, null if the file is gone. */
+    static MediaFile mediaFileOf(GeoPhoto photo, MainViewController mainController) {
+        Path path = Path.of(photo.path());
+        if (!Files.exists(path)) {
+            return null;
+        }
+        MediaFile m = new MediaFile();
+        m.setName(path.getFileName().toString());
+        m.setPathStorage(path);
+        m.setRecordTime(photo.time());
+        if (photo.time() != null) {
+            m.setCreationTime(FileTime.from(photo.time().atZone(ZoneId.systemDefault()).toInstant()));
+        }
+        String url = path.toString();
+        if (FileTypes.isValidVideo(url)) {
+            m.setMediaType(MediaFile.MediaTypes.VIDEO);
+        } else if (FileTypes.isValidImage(url)) {
+            m.setMediaType(MediaFile.MediaTypes.IMAGE);
+        } else {
+            m.setMediaType(MediaFile.MediaTypes.NONE);
+        }
+        m.readEdits();
+        if (mainController != null && mainController.isMediaFileBookmarked(m)) {
+            m.setBookmarked(true);
+        }
+        return m;
+    }
+
     private static Task<Void> loadMediaFiles(GeoEvent event, ObservableList<MediaFile> target, MainViewController mainController) {
         return new Task<>() {
             @Override
@@ -155,28 +183,9 @@ final class EventPhotosPopup {
                     if (isCancelled()) {
                         return null;
                     }
-                    Path path = Path.of(photo.path());
-                    if (!Files.exists(path)) {
+                    MediaFile m = mediaFileOf(photo, mainController);
+                    if (m == null) {
                         continue;
-                    }
-                    MediaFile m = new MediaFile();
-                    m.setName(path.getFileName().toString());
-                    m.setPathStorage(path);
-                    m.setRecordTime(photo.time());
-                    if (photo.time() != null) {
-                        m.setCreationTime(FileTime.from(photo.time().atZone(ZoneId.systemDefault()).toInstant()));
-                    }
-                    String url = path.toString();
-                    if (FileTypes.isValidVideo(url)) {
-                        m.setMediaType(MediaFile.MediaTypes.VIDEO);
-                    } else if (FileTypes.isValidImage(url)) {
-                        m.setMediaType(MediaFile.MediaTypes.IMAGE);
-                    } else {
-                        m.setMediaType(MediaFile.MediaTypes.NONE);
-                    }
-                    m.readEdits();
-                    if (mainController != null && mainController.isMediaFileBookmarked(m)) {
-                        m.setBookmarked(true);
                     }
                     chunk.add(m);
                     if (chunk.size() >= CHUNK_SIZE) {

@@ -108,6 +108,28 @@ public final class GeoEvent {
         return end;
     }
 
+    /** The month (1-12) most of the photos were taken in, 0 if none has a time. */
+    public int getMainMonth() {
+        return mainMonth(photos);
+    }
+
+    /** The month (1-12) most of these photos were taken in, 0 if none has a time. */
+    static int mainMonth(Iterable<GeoPhoto> photos) {
+        int[] count = new int[13];
+        for (GeoPhoto p : photos) {
+            if (p.time() != null) {
+                count[p.time().getMonthValue()]++;
+            }
+        }
+        int best = 0;
+        for (int m = 1; m <= 12; m++) {
+            if (count[m] > count[best]) {
+                best = m;
+            }
+        }
+        return best;
+    }
+
     /** Length of the route (photos in time order) in kilometers. */
     public double getRouteLengthKm() {
         double km = 0;

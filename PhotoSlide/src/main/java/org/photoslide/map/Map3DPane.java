@@ -42,6 +42,12 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 import javafx.animation.AnimationTimer;
 import javafx.application.Platform;
+import org.w3c.dom.Element;
+import org.w3c.dom.Document;
+import javax.xml.xpath.XPath;
+import javafx.beans.property.ReadOnlyIntegerWrapper;
+import javafx.beans.property.ReadOnlyIntegerProperty;
+import gov.nasa.worldwind.util.WWXML;
 import javafx.geometry.Point2D;
 import javafx.scene.control.Label;
 import javafx.scene.layout.StackPane;
@@ -54,9 +60,14 @@ import org.photoslide.I18n;
 public class Map3DPane extends StackPane {
 
     private static final Logger LOG = Logger.getLogger(Map3DPane.class.getName());
-    /** Blue Marble, Landsat and Bing aerial imagery (via NASA's WMS servers). */
+    /** Blue Marble of one month: the configuration of WorldWind with another layer of the server. */
+    private static final String BLUE_MARBLE = "config/Earth/BMNGWMSLayer2.xml";
+    /** Month shown before any photo has a time: the one of WorldWind's own configuration. */
+    private static final int DEFAULT_MONTH = 5;
+    /** Landsat and Bing (no seasons) hide above this eye altitude, so the month shows in the overview. */
+    private static final double SEASONLESS_MAX_ALTITUDE = 150_000;
+    /** Landsat and Bing aerial imagery (via NASA's WMS servers), above Blue Marble. */
     private static final List<String> IMAGERY = List.of(
-            "config/Earth/BMNGWMSLayer2.xml",
             "config/Earth/LandsatI3WMSLayer2.xml",
             "config/Earth/BingImagery.xml");
     /** Degrees from looking straight down: the globe starts with a tilted view. */
@@ -66,6 +77,7 @@ public class Map3DPane extends StackPane {
      * hundred kilometres the mountains look flat at their true height.
      */
     private static final double VERTICAL_EXAGGERATION = 2.0;
+    private static final String PHOTO_KEY = "org.photoslide.map.photo";
     private static final String EVENT_KEY = "org.photoslide.map.event";
 
     /** Called with the clicked event and the click position on the screen (JavaFX thread). */
@@ -74,6 +86,9 @@ public class Map3DPane extends StackPane {
     private final RenderableLayer photoLayer = new RenderableLayer();
     private final RenderableLayer eventLayer = new RenderableLayer();
     private final RenderableLayer routeLayer = new RenderableLayer();
+    /** the lines through the photos of each event (not pickable, unlike the dots) */
+    private final RenderableLayer trackLayer = new RenderableLayer();
+    private BiConsumer<GeoPhoto, Point2D> onPhotoClicked;
     private NewtCanvasJFX canvas;
     private GLWindow glWindow;
     private NewtWorldWindow wwd;
@@ -82,6 +97,10 @@ public class Map3DPane extends StackPane {
     private List<GeoEvent> events = List.of();
     private GeoEvent routeEvent;
     private GeoEvent pendingFly;
+    /** Blue Marble layers by month (1-12), made when first shown. NEWT event thread. */
+    private final Layer[] monthLayers = new Layer[13];
+    private int monthLayerIndex = -1;
+    private final ReadOnlyIntegerWrapper imageryMonth = new ReadOnlyIntegerWrapper(DEFAULT_MONTH);
     private Runnable onFlyStart;
     private AnimationTimer flight;
     private boolean pendingFitAll;
@@ -95,7 +114,8 @@ public class Map3DPane extends StackPane {
         statusLabel.setWrapText(true);
         getChildren().add(statusLabel);
         photoLayer.setName("Photos");
-        photoLayer.setPickEnabled(false);
+        trackLayer.setName("Tracks");
+        trackLayer.setPickEnabled(false);
         eventLayer.setName("Events");
         routeLayer.setName("Route");
         routeLayer.setPickEnabled(false);
@@ -153,17 +173,17 @@ public class Map3DPane extends StackPane {
             layers.add(new SkyGradientLayer());
             layers.add(new BMNGOneImage());
             // satellite and aerial imagery of WorldWind's own configuration,
-            // coarse to fine; the terrain (elevations) comes with the Earth globe
-            double detail = Math.log10(Math.max(1, outputScale()));
+            // coarse to fine; the terrain (elevations) comes with the Earth globe.
+            // Blue Marble of the month the photos were taken in (seasons)
+            monthLayerIndex = layers.size();
+            layers.add(monthLayer(imageryMonth.get()));
             for (String config : IMAGERY) {
                 Layer imagery = (Layer) BasicFactory.create(AVKey.LAYER_FACTORY, config);
-                if (imagery instanceof TiledImageLayer tiled) {
-                    // on a HiDPI screen the globe has more pixels: finer tiles
-                    tiled.setDetailHint(detail);
-                }
-                imagery.setEnabled(true);
+                initImagery(imagery);
+                imagery.setMaxActiveAltitude(SEASONLESS_MAX_ALTITUDE);
                 layers.add(imagery);
             }
+            layers.add(trackLayer);
             layers.add(routeLayer);
             layers.add(photoLayer);
             layers.add(eventLayer);
@@ -226,14 +246,77 @@ public class Map3DPane extends StackPane {
         });
     }
 
-    /** A click on a flag flies to its event, then opens its photos at the flag. */
+    /** On a HiDPI screen the globe has more pixels: finer tiles. */
+    private void initImagery(Layer imagery) {
+        if (imagery instanceof TiledImageLayer tiled) {
+            tiled.setDetailHint(Math.log10(Math.max(1, outputScale())));
+        }
+        imagery.setEnabled(true);
+    }
+
+    /** The Blue Marble layer of a month (1-12): WorldWind's configuration with that month's layer of the server. */
+    private Layer monthLayer(int month) {
+        if (monthLayers[month] == null) {
+            Document doc = WWXML.openDocument(BLUE_MARBLE);
+            Element root = doc.getDocumentElement();
+            XPath xpath = WWXML.makeXPath();
+            String suffix = String.format("2004%02d", month);
+            WWXML.getElement(root, "Service/LayerNames", xpath).setTextContent("BlueMarble-" + suffix);
+            WWXML.getElement(root, "DataCacheName", xpath).setTextContent("Earth/BMNGWMS2/BlueMarble-" + suffix);
+            WWXML.getElement(root, "DisplayName", xpath).setTextContent("Blue Marble " + suffix);
+            Layer layer = (Layer) BasicFactory.create(AVKey.LAYER_FACTORY, root);
+            initImagery(layer);
+            monthLayers[month] = layer;
+        }
+        return monthLayers[month];
+    }
+
+    /** The month (1-12) of the Blue Marble imagery shown. */
+    public ReadOnlyIntegerProperty imageryMonthProperty() {
+        return imageryMonth.getReadOnlyProperty();
+    }
+
+    /** Shows the Blue Marble imagery of this month (1-12; 0 = keep the current one). FX thread. */
+    private void showMonth(int month) {
+        if (month < 1 || month > 12 || month == imageryMonth.get()) {
+            return;
+        }
+        imageryMonth.set(month);
+        if (wwd == null || monthLayerIndex < 0) {
+            return;     // the globe starts with this month
+        }
+        wwd.runOnEDT(() -> {
+            LayerList layers = wwd.getModel().getLayers();
+            layers.set(monthLayerIndex, monthLayer(month));
+            wwd.redraw();
+        });
+    }
+
+    /** Gets the photo of a clicked dot and the screen position of the click. */
+    public void setOnPhotoClicked(BiConsumer<GeoPhoto, Point2D> onPhotoClicked) {
+        this.onPhotoClicked = onPhotoClicked;
+    }
+
+    /**
+     * A click on a flag flies to its event, then opens its photos at the
+     * flag; a click on a dot shows its photo.
+     */
     private void picked(Object object, Point windowPoint) {
+        if (object instanceof PointPlacemark placemark && placemark.getValue(PHOTO_KEY) instanceof GeoPhoto photo) {
+            Platform.runLater(() -> {
+                if (onPhotoClicked != null) {
+                    onPhotoClicked.accept(photo, canvas.localToScreen(windowPoint.x, windowPoint.y));
+                }
+            });
+            return;
+        }
         if (object instanceof PointPlacemark placemark && placemark.getValue(EVENT_KEY) instanceof GeoEvent event) {
             Platform.runLater(() -> {
                 if (onFlyStart != null) {
                     onFlyStart.run();
                 }
                 autoFit = false;
+                showMonth(event.getMainMonth());
                 lookAt(event.getMinLat(), event.getMaxLat(), event.getMinLon(), event.getMaxLon(), true,
                         () -> onEventClicked.accept(event, flagOnScreen(event)));
             });
@@ -282,6 +365,20 @@ public class Map3DPane extends StackPane {
         updateRenderables();
     }
 
+    /** A line on the terrain through the photos of the event, in time order. */
+    private static Path groundPath(GeoEvent event) {
+        List<Position> positions = new ArrayList<>();
+        for (GeoPhoto p : event.getPhotos()) {
+            positions.add(Position.fromDegrees(p.lat(), p.lon(), 0));
+        }
+        Path path = new Path(positions);
+        path.setAltitudeMode(WorldWind.CLAMP_TO_GROUND);
+        path.setFollowTerrain(true);
+        path.setSurfacePath(true);
+        path.setPathType(AVKey.GREAT_CIRCLE);
+        return path;
+    }
+
     private void updateRenderables() {
         if (wwd == null) {
             return;
@@ -292,6 +389,7 @@ public class Map3DPane extends StackPane {
         java.awt.image.BufferedImage flagImage = FlagShape.image(scale);
         wwd.runOnEDT(() -> {
             photoLayer.removeAllRenderables();
+            trackLayer.removeAllRenderables();
             eventLayer.removeAllRenderables();
             routeLayer.removeAllRenderables();
             PointPlacemarkAttributes dot = new PointPlacemarkAttributes();
@@ -309,7 +407,18 @@ public class Map3DPane extends StackPane {
             flagHighlight.setLabelScale(0.9 * scale);
             List<PointPlacemark> dots = new ArrayList<>();
             Set<Long> seen = new HashSet<>();
+            BasicShapeAttributes trackAttrs = new BasicShapeAttributes();
+            trackAttrs.setOutlineMaterial(new Material(new Color(47, 125, 225)));
+            trackAttrs.setOutlineOpacity(0.8);
+            trackAttrs.setOutlineWidth(2 * scale);
             for (GeoEvent e : evts) {
+                // the photos joined in the order they were taken: an open
+                // line from the first to the last, no loop back
+                if (e != route && e.getPhotos().size() > 1) {
+                    Path track = groundPath(e);
+                    track.setAttributes(trackAttrs);
+                    trackLayer.addRenderable(track);
+                }
                 for (GeoPhoto p : e.getPhotos()) {
                     // one dot per ~10 m is enough
                     long key = Math.round(p.lat() * 1e4) * 4_000_000L + Math.round(p.lon() * 1e4);
@@ -318,6 +427,7 @@ public class Map3DPane extends StackPane {
                         pm.setAltitudeMode(WorldWind.CLAMP_TO_GROUND);
                         pm.setAttributes(dot);
                         pm.setEnableBatchPicking(false);
+                        pm.setValue(PHOTO_KEY, p);
                         dots.add(pm);
                     }
                 }
@@ -332,15 +442,7 @@ public class Map3DPane extends StackPane {
             }
             photoLayer.addRenderables(dots);
             if (route != null && route.getPhotos().size() > 1) {
-                List<Position> positions = new ArrayList<>();
-                for (GeoPhoto p : route.getPhotos()) {
-                    positions.add(Position.fromDegrees(p.lat(), p.lon(), 0));
-                }
-                Path path = new Path(positions);
-                path.setAltitudeMode(WorldWind.CLAMP_TO_GROUND);
-                path.setFollowTerrain(true);
-                path.setSurfacePath(true);
-                path.setPathType(AVKey.GREAT_CIRCLE);
+                Path path = groundPath(route);
                 BasicShapeAttributes attrs = new BasicShapeAttributes();
                 attrs.setOutlineMaterial(new Material(new Color(225, 8, 15)));
                 attrs.setOutlineWidth(3 * scale);
@@ -382,6 +484,8 @@ public class Map3DPane extends StackPane {
             minLon = Math.min(minLon, e.getMinLon());
             maxLon = Math.max(maxLon, e.getMaxLon());
         }
+        // the season most of the photos were taken in
+        showMonth(GeoEvent.mainMonth(events.stream().flatMap(e -> e.getPhotos().stream()).toList()));
         lookAt(minLat, maxLat, minLon, maxLon, animate, null);
     }
 
@@ -392,6 +496,7 @@ public class Map3DPane extends StackPane {
             return;
         }
         pendingFly = null;
+        showMonth(e.getMainMonth());
         lookAt(e.getMinLat(), e.getMaxLat(), e.getMinLon(), e.getMaxLon(), false, null);
     }
 

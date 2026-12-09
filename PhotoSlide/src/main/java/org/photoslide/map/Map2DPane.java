@@ -11,6 +11,8 @@ import javafx.geometry.Point2D;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.Tooltip;
+import javafx.scene.Cursor;
+import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.input.ScrollEvent;
 import javafx.scene.input.ZoomEvent;
@@ -28,6 +30,7 @@ public class Map2DPane extends StackPane {
     private List<GeoEvent> events = List.of();
     /** Keep all events in view (on resizes, new data) until the user moves the map. */
     private boolean autoFit = true;
+    private BiConsumer<GeoPhoto, Point2D> onPhotoClicked;
 
     public Map2DPane(BiConsumer<GeoEvent, Point2D> onEventClicked) {
         layer = new PhotoMapLayer(onEventClicked);
@@ -55,6 +58,21 @@ public class Map2DPane extends StackPane {
         getChildren().addAll(mapView, zoomBox, attribution);
 
         mapView.addEventFilter(MouseEvent.MOUSE_DRAGGED, e -> autoFit = false);
+        // the dots are drawn on a canvas: find the photo under the mouse
+        mapView.addEventHandler(MouseEvent.MOUSE_CLICKED, e -> {
+            if (e.isConsumed() || !e.isStillSincePress() || e.getButton() != MouseButton.PRIMARY || onPhotoClicked == null) {
+                return;
+            }
+            GeoPhoto photo = layer.photoAt(layer.sceneToLocal(e.getSceneX(), e.getSceneY()));
+            if (photo != null) {
+                e.consume();
+                onPhotoClicked.accept(photo, new Point2D(e.getScreenX(), e.getScreenY()));
+            }
+        });
+        mapView.addEventHandler(MouseEvent.MOUSE_MOVED, e -> {
+            boolean over = layer.photoAt(layer.sceneToLocal(e.getSceneX(), e.getSceneY())) != null;
+            mapView.setCursor(over ? Cursor.HAND : null);
+        });
         mapView.addEventFilter(ScrollEvent.ANY, e -> autoFit = false);
         mapView.addEventFilter(ZoomEvent.ANY, e -> autoFit = false);
         mapView.layoutBoundsProperty().addListener((o, oldB, newB) -> {
@@ -80,6 +98,11 @@ public class Map2DPane extends StackPane {
             setZoom(mapView, Math.max(MapMath.MIN_ZOOM, Math.min(MapMath.MAX_ZOOM + 2, Math.round(current) + delta)));
         });
         return b;
+    }
+
+    /** Gets the photo of a clicked dot and the screen position of the click. */
+    public void setOnPhotoClicked(BiConsumer<GeoPhoto, Point2D> onPhotoClicked) {
+        this.onPhotoClicked = onPhotoClicked;
     }
 
     public void setEvents(List<GeoEvent> events) {

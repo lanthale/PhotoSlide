@@ -123,8 +123,7 @@ public class PhotoMapLayer extends MapLayer {
         }
         GraphicsContext g = canvas.getGraphicsContext2D();
         g.clearRect(0, 0, w, h);
-        // the photos of each event joined in the order they were taken:
-        // an open line from the first to the last photo, no loop back
+        // the photos near each flag joined in the order they were taken
         g.setStroke(PHOTO_COLOR.deriveColor(0, 1, 1, 0.75));
         g.setLineWidth(1.5);
         for (GeoEvent event : events) {
@@ -162,26 +161,25 @@ public class PhotoMapLayer extends MapLayer {
         }
     }
 
+    /** The line through the photos near the flag of the event (see GeoEvent.getTrack). */
     private void strokeTrack(GraphicsContext g, GeoEvent event) {
-        List<GeoPhoto> photos = event.getPhotos();
-        if (photos.size() < 2) {
-            return;
-        }
-        g.beginPath();
-        boolean first = true;
-        for (GeoPhoto photo : photos) {
-            Point2D p = getMapPoint(photo.lat(), photo.lon());
-            if (p == null) {
-                continue;
+        for (List<GeoPhoto> track : List.of(event.getTrack())) {
+            g.beginPath();
+            boolean first = true;
+            for (GeoPhoto photo : track) {
+                Point2D p = getMapPoint(photo.lat(), photo.lon());
+                if (p == null) {
+                    continue;
+                }
+                if (first) {
+                    g.moveTo(p.getX(), p.getY());
+                    first = false;
+                } else {
+                    g.lineTo(p.getX(), p.getY());
+                }
             }
-            if (first) {
-                g.moveTo(p.getX(), p.getY());
-                first = false;
-            } else {
-                g.lineTo(p.getX(), p.getY());
-            }
+            g.stroke();
         }
-        g.stroke();
     }
 
     private void drawRoute(GraphicsContext g, GeoEvent event) {

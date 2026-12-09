@@ -365,10 +365,10 @@ public class Map3DPane extends StackPane {
         updateRenderables();
     }
 
-    /** A line on the terrain through the photos of the event, in time order. */
-    private static Path groundPath(GeoEvent event) {
+    /** A line on the terrain through the photos, in this order. */
+    private static Path groundPath(List<GeoPhoto> photos) {
         List<Position> positions = new ArrayList<>();
-        for (GeoPhoto p : event.getPhotos()) {
+        for (GeoPhoto p : photos) {
             positions.add(Position.fromDegrees(p.lat(), p.lon(), 0));
         }
         Path path = new Path(positions);
@@ -412,10 +412,9 @@ public class Map3DPane extends StackPane {
             trackAttrs.setOutlineOpacity(0.8);
             trackAttrs.setOutlineWidth(2 * scale);
             for (GeoEvent e : evts) {
-                // the photos joined in the order they were taken: an open
-                // line from the first to the last, no loop back
-                if (e != route && e.getPhotos().size() > 1) {
-                    Path track = groundPath(e);
+                // the photos near the flag joined in the order they were taken
+                if (e != route && !e.getTrack().isEmpty()) {
+                    Path track = groundPath(e.getTrack());
                     track.setAttributes(trackAttrs);
                     trackLayer.addRenderable(track);
                 }
@@ -442,7 +441,7 @@ public class Map3DPane extends StackPane {
             }
             photoLayer.addRenderables(dots);
             if (route != null && route.getPhotos().size() > 1) {
-                Path path = groundPath(route);
+                Path path = groundPath(route.getPhotos());
                 BasicShapeAttributes attrs = new BasicShapeAttributes();
                 attrs.setOutlineMaterial(new Material(new Color(225, 8, 15)));
                 attrs.setOutlineWidth(3 * scale);

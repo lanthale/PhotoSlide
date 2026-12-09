@@ -1,5 +1,9 @@
 package org.photoslide.map;
 
+import com.adobe.internal.xmp.XMPException;
+import com.adobe.internal.xmp.XMPMeta;
+import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.sql.Connection;
@@ -15,11 +19,14 @@ import java.util.Map;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import org.photoslide.App;
+import org.photoslide.datamodel.MediaFile;
+import org.photoslide.datamodel.XmpSidecar;
 
 /**
  * Reads all GPS positions of the search index and groups them by event: the
  * first-level folder below the collection root (COLLECTIONNAME is the root
  * path); files directly in the root belong to the collection itself.
+ * Files that are gone or marked as deleted are left out.
  */
 public final class MapDataLoader {
 
@@ -47,7 +54,7 @@ public final class MapDataLoader {
                     time = rs.getObject(4, LocalDateTime.class);
                 }
                 Path eventFolder = eventFolder(path, rs.getString(2));
-                if (eventFolder == null) {
+                if (eventFolder == null || !isShown(path)) {
                     continue;
                 }
                 byEvent.computeIfAbsent(eventFolder, k -> new ArrayList<>())
@@ -59,6 +66,26 @@ public final class MapDataLoader {
         events.sort(Comparator.comparing(GeoEvent::getStart,
                 Comparator.nullsLast(Comparator.<LocalDateTime>reverseOrder())));
         return events;
+    }
+
+    /**
+     * False for a file that is gone (the index may be older) or marked as
+     * deleted: that mark is only in its XMP sidecar, not in the index.
+     */
+    static boolean isShown(String file) {
+        try {
+            Path path = Path.of(file);
+            if (!Files.isRegularFile(path)) {
+                return false;
+            }
+            MediaFile m = new MediaFile();
+            m.setPathStorage(path);
+            XMPMeta meta = XmpSidecar.readSidecar(m);
+            return meta == null || !Boolean.TRUE.equals(meta.getPropertyBoolean(XmpSidecar.NS_PHOTOSLIDE, "Deleted"));
+        } catch (InvalidPathException | IOException | XMPException ex) {
+            LOG.log(Level.FINE, "Cannot read the sidecar of " + file, ex);
+            return true;
+        }
     }
 
     /** "lat;lon" as SearchIndex writes it; null for anything unusable. */

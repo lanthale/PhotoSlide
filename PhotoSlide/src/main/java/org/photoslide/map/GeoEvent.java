@@ -12,6 +12,9 @@ import java.util.Objects;
  */
 public final class GeoEvent {
 
+    /** Photos within this distance of the flag are joined by lines. */
+    static final double TRACK_RADIUS_KM = 10;
+
     private static final Comparator<GeoPhoto> BY_TIME = Comparator
             .comparing(GeoPhoto::time, Comparator.nullsLast(Comparator.naturalOrder()))
             .thenComparing(GeoPhoto::path);
@@ -106,6 +109,19 @@ public final class GeoEvent {
             }
         }
         return end;
+    }
+
+    /**
+     * The photos near the flag, in the order they were taken: joined by an
+     * open line (no loop back). Photos farther away than
+     * {@link #TRACK_RADIUS_KM} are left out, so no line runs across the map
+     * to other places (or flags). Empty if fewer than two are near.
+     */
+    public List<GeoPhoto> getTrack() {
+        List<GeoPhoto> track = photos.stream()
+                .filter(p -> MapMath.distanceKm(flagPhoto.lat(), flagPhoto.lon(), p.lat(), p.lon()) <= TRACK_RADIUS_KM)
+                .toList();
+        return track.size() > 1 ? track : List.of();
     }
 
     /** The month (1-12) most of the photos were taken in, 0 if none has a time. */

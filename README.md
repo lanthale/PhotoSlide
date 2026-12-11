@@ -20,7 +20,7 @@ During my vacation time in spring 2020 I could not travel and therefore I decide
 - OSX 11.0 or later
 - Linux Debian 10 or later/Ubuntu 18.x or later
 - 4 GB ram (16 GB for working with RAW files recommended)
-- Diskspace: Almost nothing: App around 240MB, Userdirectory: 200 MB (depending on the search DB, but only text is stored in it, no media files)
+- Diskspace: App around 600MB, Userdirectory: 200 MB (depending on the search DB, but only text is stored in it, no media files)
 
 ## Screenshot of the application
 ![PhotoSlide Screenshot](/PhotoSlide-Shot1.png)

@@ -40,24 +40,25 @@ The software is not notarized with developer accounts on OSX/Windows.
 On OSX 11.x open the app and afterwards goto system settings - general tab in the Security & Privacy pane to instruct macOS to ignore its lack of notarization - click on "open anyway" and you have to execute `sudo xattr -r -d com.apple.quarantine /Applications/Photoslide.app`
 - Linux: 
   - Download the deb package
-  - Run sudo dpkg -i photoslide_2.0.1-1_amd64.deb
+  - Run sudo dpkg -i photoslide_2.5.2-1_amd64.deb
   - Click on the icon or run /opt/photoslide/bin/PhotoSlide
 
 ## Features
 - Viewing and editing of JPG/TIFF/PNG/PSD/WEBP/HEIF/DNG images
-- Viewing and editing of RAW files for Canon/Nikon/Fuji/Leica/Sigma/Adobe DNG
+- Viewing and editing of RAW files for Canon/Nikon/Fuji/Leica/Sigma/Adobe DNG (All formats are supported that Libraw support)
 - Viewing of movies with MP4/h264 codec
-- Lossles editing: Rotated / Crop images / rate images
+- Lossles editing: Rotated / Crop images / rate images / apply filters
+- Apply filters only to a part of the image
 - Add keywords and tags to images
 - Read all metadata (IPTC, XMP, ...) from the image
-- Write metadata
+- Write metadata directly to the media file, except raw files.
 - Apply mass updates to metadata on images
-- Export images including changes to JPG/TIFF/PNG
+- Export images including all edits to JPG/TIFF/PNG
 - Drag and drop mediafiles to desktop (multi selection on OSX not possible)
 - Copy/Paste images from one directory/collection to another
 - Have as many places to store photos/videos as you want
 - Usage of multi threads for reading image information / editing and metadata support
-- Nicer icons with (iKonli)
+- Nicer icons with iKonli
 - Cut/copy/paste in the collections module so that you can have your actully working collection locally and the rest on the NAS
 - Stacking of photos
 - Full text search using a H2 database (will be created automatically in the background)
@@ -74,22 +75,24 @@ On OSX 11.x open the app and afterwards goto system settings - general tab in th
 - View of GPS position information on a OSM map
 - Fulltext search
 - Usage of SIMD for filters to calculate faster
+- Face recognition using local models (opensource model from Huggingface)
 - 2D and 3D globe to view image location
 
 
 ## Missing features
-- Implement a collage modul
-- Implement a photo ordering
+- Implement a composition / photo collage modul
+- Implement a slideshow with themes
+- Implement an interface for printing services
+- Distribute to package managers
+
 
 
 ## Steps to create your own build
-- Install AdoptOpenJDK 25 or later (you can also use openjdk/Azul/coretto/...). Faster startuptime of the app(40%) is only possible if you use JDK 21 (usage of ZGC GC) or later.
+- Install Eclipse Temurin JDK 25 or later (you can also use openjdk/Azul/coretto/...).
 - Set env var JAVA_HOME
 - Install maven
 - On Windows install WiX 3.xx tools, On OSX install XCode including CMD tools
 - Run maven with: mvn clean install -Ppackage -f PhotoSlide/pom.xml
-
-If you are stuck at JDK 11 than remove in pom.xml the dependency for librawfx/libheiffx and comment in App.java out the line `RAWImageLoaderFactory.install();` and you are ready to build it under JDK11.
 
 The maven file is downloading every dependency automatically in the background.
 

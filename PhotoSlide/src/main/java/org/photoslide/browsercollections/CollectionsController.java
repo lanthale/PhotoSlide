@@ -42,6 +42,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.logging.Level;
@@ -54,6 +55,7 @@ import javafx.animation.PauseTransition;
 import javafx.application.Platform;
 import javafx.beans.value.ObservableValue;
 import javafx.collections.FXCollections;
+import javafx.collections.ListChangeListener;
 import javafx.collections.ObservableList;
 import javafx.collections.transformation.FilteredList;
 import javafx.collections.transformation.SortedList;
@@ -65,7 +67,9 @@ import javafx.event.EventHandler;
 import javafx.fxml.FXML;
 import javafx.fxml.Initializable;
 import javafx.geometry.Insets;
+import javafx.geometry.Point2D;
 import javafx.geometry.Pos;
+import javafx.scene.Node;
 import javafx.scene.control.Accordion;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Alert.AlertType;
@@ -82,10 +86,12 @@ import javafx.scene.control.ProgressIndicator;
 import javafx.scene.control.TextInputDialog;
 import javafx.scene.control.TitledPane;
 import javafx.scene.control.Tooltip;
+import javafx.scene.control.TreeCell;
 import javafx.scene.control.TreeItem;
 import javafx.scene.control.TreeView;
 import javafx.scene.image.Image;
 import javafx.scene.input.DragEvent;
+import javafx.scene.input.MouseEvent;
 import javafx.scene.input.Dragboard;
 import javafx.scene.input.TransferMode;
 import javafx.scene.layout.FlowPane;
@@ -731,6 +737,17 @@ public class CollectionsController implements Initializable {
             if (dirTreeView.getRoot().getChildren().isEmpty()) {
                 dirTreeView.setShowRoot(true);
             }
+            // a click on the empty area below the events clears the selection,
+            // e.g. to paste into the root of the collection
+            dirTreeView.addEventHandler(MouseEvent.MOUSE_CLICKED, (MouseEvent me) -> {
+                Node n = me.getPickResult().getIntersectedNode();
+                while (n != null && n != dirTreeView && !(n instanceof TreeCell)) {
+                    n = n.getParent();
+                }
+                if (n == dirTreeView || (n instanceof TreeCell<?> cell && cell.isEmpty())) {
+                    dirTreeView.getSelectionModel().clearSelection();
+                }
+            });
             dirTreeView.getSelectionModel().selectedItemProperty().addListener((ObservableValue<? extends TreeItem<PathItem>> ov, TreeItem<PathItem> t1, TreeItem<PathItem> t2) -> {
                 TreeItem<PathItem> selectedItem = (TreeItem<PathItem>) t2;
                 if (selectedItem != null) {
@@ -1380,17 +1397,33 @@ public class CollectionsController implements Initializable {
 
     @FXML
     private void pasteEventAction(ActionEvent event) {
-        if (accordionPane.getExpandedPane() == null || clipboardPath == null || refuseReadOnly()
-                || checkIfElementInTreeSelected(I18n.t("coll.selectToPaste"))) {
+        if (accordionPane.getExpandedPane() == null || clipboardPath == null || refuseReadOnly()) {
             return;
         }
         Path sourceFilePath = clipboardPath;
         LibraryNode sourceLibraryNode = clipboardLibraryNode;
 
         TreeView<PathItem> treeView = (TreeView<PathItem>) accordionPane.getExpandedPane().getContent();
-        ObservableList<TreeItem<PathItem>> selectedItems = treeView.getSelectionModel().getSelectedItems();
-        TreeItem<PathItem> item = selectedItems.get(0);
+        // with no event selected the paste goes into the root of the collection
+        TreeItem<PathItem> selectedTarget = treeView.getSelectionModel().getSelectedItem();
+        final TreeItem<PathItem> item = selectedTarget != null ? selectedTarget : treeView.getRoot();
+        if (item == null || item.getValue() == null) {
+            return;
+        }
         Path targetPath = item.getValue().getFilePath();
+        final ClipboardMode mode = clipboardMode;
+        if (sourceLibraryNode == null) {
+            // an event cannot be pasted onto itself, into its current parent
+            // when moving (the move would end with deleting its own files) or
+            // into one of its own subfolders
+            Path src = sourceFilePath.toAbsolutePath().normalize();
+            Path dst = targetPath.toAbsolutePath().normalize();
+            boolean sameParent = clipboardMode == ClipboardMode.CUT && dst.equals(src.getParent());
+            if (dst.startsWith(src) || sameParent) {
+                showCollectionAlert(AlertType.INFORMATION, I18n.t("coll.pasteIntoItself"));
+                return;
+            }
+        }
         mainController.getProgressPane().setVisible(true);
         mainController.getProgressbar().setProgress(ProgressBar.INDETERMINATE_PROGRESS);
         mainController.getStatusLabelLeft().setText(I18n.t("coll.pasteCollection"));
@@ -1400,15 +1433,21 @@ public class CollectionsController implements Initializable {
             mainController.getProgressbarLabel().setText(I18n.t("coll.copyingFiles"));
         }
         mainController.getStatusLabelLeft().setVisible(true);
-        Task<Boolean> taskPaste = new Task<>() {
+        // where the event comes from, for the animation after the paste
+        final Point2D sourceAnchor = sourceAnchor(sourceFilePath);
+        final String shownName = sourceLibraryNode != null
+                ? LibraryExport.folderName(sourceLibraryNode.name())
+                : sourceFilePath.getFileName().toString();
+        Task<Path> taskPaste = new Task<>() {
             @Override
-            protected Boolean call() throws Exception {
+            protected Path call() throws Exception {
+                final Path targetFinalPath;
                 try {
-                    if (clipboardMode == ClipboardMode.CUT) {
+                    if (mode == ClipboardMode.CUT) {
                         //cut
-                        final Path targetFinalPath = Paths.get(targetPath.toString(), sourceFilePath.getFileName().toString());
+                        targetFinalPath = Paths.get(targetPath.toString(), sourceFilePath.getFileName().toString());
                         targetPath.toFile().mkdir();
-                        copyMoveFolder(sourceFilePath, targetFinalPath, clipboardMode, StandardCopyOption.REPLACE_EXISTING);
+                        copyMoveFolder(sourceFilePath, targetFinalPath, mode, StandardCopyOption.REPLACE_EXISTING);
                         // all files are moved now: remove the source folder with its (empty) subfolders
                         try (Stream<Path> remaining = Files.walk(sourceFilePath)) {
                             for (Path dir : remaining.sorted(Comparator.reverseOrder()).toList()) {
@@ -1417,23 +1456,24 @@ public class CollectionsController implements Initializable {
                         }
                     } else if (sourceLibraryNode != null) {
                         //copy out of a photo library: the media files of the node
-                        copyLibraryNode(sourceFilePath, sourceLibraryNode, targetPath);
+                        targetFinalPath = copyLibraryNode(sourceFilePath, sourceLibraryNode, targetPath);
                     } else {
                         //copy
-                        final Path targetFinalPath = Paths.get(targetPath.toString(), sourceFilePath.getFileName().toString());
+                        targetFinalPath = Paths.get(targetPath.toString(), sourceFilePath.getFileName().toString());
                         targetPath.toFile().mkdir();
-                        copyMoveFolder(sourceFilePath, targetFinalPath, clipboardMode, StandardCopyOption.COPY_ATTRIBUTES, StandardCopyOption.REPLACE_EXISTING);
+                        copyMoveFolder(sourceFilePath, targetFinalPath, mode, StandardCopyOption.COPY_ATTRIBUTES, StandardCopyOption.REPLACE_EXISTING);
                     }
                 } catch (IOException ex) {
                     Logger.getLogger(CollectionsController.class.getName()).log(Level.SEVERE, null, ex);
                     throw ex;
                 }
-                return true;
+                return targetFinalPath;
             }
         };
         taskPaste.setOnSucceeded((t) -> {
-            refreshTree();
             treeView.getSelectionModel().clearSelection();
+            showPastedEvent(treeView, item, taskPaste.getValue(), mode == ClipboardMode.CUT ? sourceFilePath : null,
+                    shownName, sourceAnchor);
             mainController.getProgressbar().progressProperty().unbind();
             mainController.getProgressbarLabel().textProperty().unbind();
             mainController.getProgressPane().setVisible(false);
@@ -1455,11 +1495,159 @@ public class CollectionsController implements Initializable {
     }
 
     /**
+     * Where the event to paste is shown now (scene coordinates): its row if
+     * it is visible in the open collection, else the header of the
+     * collection holding it; null if neither is on screen.
+     */
+    private Point2D sourceAnchor(Path source) {
+        for (TitledPane pane : accordionPane.getPanes()) {
+            if (!(pane.getContent() instanceof TreeView<?> tv) || tv.getRoot() == null
+                    || !(tv.getRoot().getValue() instanceof PathItem rootItem)) {
+                continue;
+            }
+            TreeView<PathItem> tree = (TreeView<PathItem>) tv;
+            if (pane == accordionPane.getExpandedPane()) {
+                TreeCell<?> cell = PasteAnimator.cellOf(tree, findLoaded(tree.getRoot(), source));
+                if (cell != null && PasteAnimator.fullyVisible(tree, cell)) {
+                    return PasteAnimator.anchorOf(cell);
+                }
+            }
+            if (source.startsWith(rootItem.getFilePath()) || source.equals(rootItem.getFilePath())) {
+                Node title = pane.lookup(".title");
+                if (title != null && title.getScene() != null) {
+                    return PasteAnimator.anchorOf(title, 28);
+                }
+            }
+        }
+        return null;
+    }
+
+    /** The loaded tree item showing the path (placeholders are skipped), or null. */
+    private static TreeItem<PathItem> findLoaded(TreeItem<PathItem> from, Path path) {
+        if (from == null || from.getValue() == null) {
+            return null;
+        }
+        if (path.equals(from.getValue().getFilePath())) {
+            return from;
+        }
+        for (TreeItem<PathItem> child : from.getChildren()) {
+            TreeItem<PathItem> found = findLoaded(child, path);
+            if (found != null) {
+                return found;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * After a paste: removes a moved event from the trees, adds the new event
+     * below the target and animates the way from the source to it.
+     */
+    private void showPastedEvent(TreeView<PathItem> tree, TreeItem<PathItem> target, Path newFolder,
+            Path movedFrom, String name, Point2D from) {
+        if (movedFrom != null) {
+            for (TitledPane pane : accordionPane.getPanes()) {
+                if (pane.getContent() instanceof TreeView<?> tv && tv.getRoot() != null) {
+                    TreeItem<PathItem> old = findLoaded((TreeItem<PathItem>) tv.getRoot(), movedFrom);
+                    if (old != null && old.getParent() != null) {
+                        if (tv.getSelectionModel().getSelectedItem() == old) {
+                            tv.getSelectionModel().clearSelection();
+                        }
+                        old.getParent().getChildren().remove(old);
+                    }
+                }
+            }
+        }
+        Consumer<TreeItem<PathItem>> animate = newItem -> {
+            TreeItem<PathItem> dest = newItem != null ? newItem : target;
+            int row = tree.getRow(dest);
+            TreeCell<?> cell = PasteAnimator.cellOf(tree, dest);
+            if (row >= 0 && (cell == null || !PasteAnimator.fullyVisible(tree, cell))) {
+                tree.scrollTo(row);
+            }
+            tree.applyCss();
+            tree.layout();
+            // the rows are placed on the next pulse
+            Platform.runLater(() -> PasteAnimator.play(accordionPane.getScene().getRoot(), name,
+                    movedFrom != null, from, PasteAnimator.cellOf(tree, dest)));
+        };
+        if (newFolder == null) {
+            animate.accept(null);
+            return;
+        }
+        boolean isRoot = target == tree.getRoot();
+        boolean unloaded = target.getChildren().stream()
+                .anyMatch(c -> c.getValue() != null && c.getValue().getFilePath().equals(Paths.get(I18n.t("coll.pleaseWait"))));
+        boolean loadedChildren = !unloaded && !target.getChildren().isEmpty();
+        whenChildAppears(target, newFolder, animate);
+        if (isRoot || loadedChildren) {
+            // the folders of the target are read already: add the new one
+            if (target.getChildren().stream().noneMatch(c -> newFolder.equals(c.getValue().getFilePath()))) {
+                Thread.ofVirtual().start(() -> {
+                    try {
+                        createTree(newFolder, target);   // adds the item on the FX thread
+                    } catch (IOException ex) {
+                        Logger.getLogger(CollectionsController.class.getName()).log(Level.SEVERE, null, ex);
+                    }
+                });
+            }
+            target.setExpanded(true);
+        } else {
+            // not read yet (or read while empty): expanding reads the folders, the new one included
+            if (target.isExpanded()) {
+                target.setExpanded(false);
+            }
+            target.setExpanded(true);
+        }
+    }
+
+    /**
+     * Calls then with the child of parent showing path as soon as it is there
+     * (duplicates are removed, the children sorted), or with null after a few
+     * seconds.
+     */
+    private void whenChildAppears(TreeItem<PathItem> parent, Path path, Consumer<TreeItem<PathItem>> then) {
+        AtomicBoolean done = new AtomicBoolean();
+        AtomicBoolean timedOut = new AtomicBoolean();
+        PauseTransition timeout = new PauseTransition(Duration.seconds(4));
+        ListChangeListener<TreeItem<PathItem>>[] listener = new ListChangeListener[1];
+        Runnable check = () -> {
+            boolean there = parent.getChildren().stream()
+                    .anyMatch(i -> i.getValue() != null && path.equals(i.getValue().getFilePath()));
+            if ((there || timedOut.get()) && done.compareAndSet(false, true)) {
+                parent.getChildren().removeListener(listener[0]);
+                timeout.stop();
+                // not while the list notifies its listeners
+                Platform.runLater(() -> {
+                    List<TreeItem<PathItem>> same = parent.getChildren().stream()
+                            .filter(i -> i.getValue() != null && path.equals(i.getValue().getFilePath()))
+                            .toList();
+                    if (same.isEmpty()) {
+                        then.accept(null);
+                        return;
+                    }
+                    parent.getChildren().removeAll(same.subList(1, same.size()));
+                    FXCollections.sort(parent.getChildren(), Comparator.comparing(t -> t.getValue().getFilePath()));
+                    then.accept(same.get(0));
+                });
+            }
+        };
+        listener[0] = c -> check.run();
+        timeout.setOnFinished(e -> {
+            timedOut.set(true);
+            check.run();
+        });
+        parent.getChildren().addListener(listener[0]);
+        timeout.play();
+        check.run();
+    }
+
+    /**
      * Copies the media files of a node of a photo library into a new event
      * below the target: a folder named like the node, the files under their
      * original names with their sidecars. Not on the FX thread.
      */
-    private void copyLibraryNode(Path source, LibraryNode node, Path targetFolder) throws IOException {
+    private Path copyLibraryNode(Path source, LibraryNode node, Path targetFolder) throws IOException {
         Libraries.NodeRef ref = Libraries.nodeOf(source);
         if (ref == null) {
             throw new IOException("Not a node of a photo library: " + source);
@@ -1494,6 +1682,7 @@ public class CollectionsController implements Initializable {
         if (failed == count) {
             throw new IOException("No file of " + node.name() + " could be copied");
         }
+        return folder;
     }
 
     public void copyMoveFolder(Path source, Path target, ClipboardMode mode, CopyOption... options)

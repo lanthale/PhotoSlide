@@ -63,7 +63,9 @@ public class MediaGridCellStackedDetailView extends GridCell<MediaFile> {
         prgInd.setId("MediaLoadingProgressIndicator");
         prgInd.setProgress(ProgressIndicator.INDETERMINATE_PROGRESS);
         prgInd.setMaxSize(50 * 0.6, 50 * 0.6);
-        layerIcon = new FontIcon("ti-view-grid");
+        layerIcon = new FontIcon("fa-check-circle");
+        layerIcon.setIconSize(16);
+        layerIcon.setId("lead-photo-icon");
         restoreIcon = new FontIcon("ti-back-right");
         filmIcon = new FontIcon("fa-file-movie-o");
         filmIcon.setOpacity(0.3);
@@ -81,13 +83,12 @@ public class MediaGridCellStackedDetailView extends GridCell<MediaFile> {
     }
 
     private void updateIconSize() {
-        DoubleBinding subtract = rootPane.heightProperty().subtract(42);
         DoubleBinding subtract1 = rootPane.heightProperty().subtract(28);
         DoubleBinding subtract2 = rootPane.heightProperty().subtract(10);
 
-        if (subtract.intValue() > 0) {
-            layerIcon.setIconSize(subtract.intValue());
-        }
+        // lead photo marker: small corner badge, grows only moderately with the cell
+        int leadSize = (int) Math.round(rootPane.getHeight() * 0.15);
+        layerIcon.setIconSize(Math.max(14, Math.min(24, leadSize)));
         if (subtract1.intValue() > 0) {
             restoreIcon.setIconSize(subtract1.intValue());
         }
@@ -256,12 +257,17 @@ public class MediaGridCellStackedDetailView extends GridCell<MediaFile> {
         VBox vb = new VBox();
         if (stacked == true && stackPos == 1) {
             vb.setAlignment(Pos.BOTTOM_RIGHT);
-            vb.setPadding(new Insets(0, -3, -5, 0));
+            vb.setPadding(new Insets(0, 2, -4, 0));
             vb.getChildren().add(layerIcon);
             rootPane.getChildren().add(vb);
         } else {
             rootPane.getChildren().remove(vb);
         }
+    }
+
+    /** The view showing the photo (for the loupe of the stack view). */
+    public ImageView getImageView() {
+        return imageView;
     }
 
     private void setBookmarked(boolean bookmarked) {

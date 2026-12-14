@@ -307,6 +307,10 @@ public class LighttableController implements Initializable {
         stackPane.addEventFilter(MouseEvent.MOUSE_MOVED, (t) -> {
             stackPane.setCursor(isOverRatingControl(t) ? javafx.scene.Cursor.HAND : null);
         });
+        // loupe over the preview: its switch on the right, below the reset button
+        // of the crop (the option pane keeps it, only the reset button comes and goes)
+        Loupe previewLoupe = Loupe.forPreview(stackPane, () -> imageView);
+        optionPane.getChildren().add(previewLoupe.createButton());
         // the toolbar buttons must not take the focus from the media grid,
         // otherwise the keyboard navigation (next/previous photo) stops after a click
         detailToolbar.getItems().forEach(n -> n.setFocusTraversable(false));

@@ -45,6 +45,7 @@ import javafx.scene.control.DialogPane;
 import javafx.scene.control.Label;
 import javafx.scene.control.ProgressIndicator;
 import javafx.scene.control.Slider;
+import javafx.scene.control.ToggleButton;
 import javafx.scene.control.Tooltip;
 import javafx.scene.control.skin.VirtualFlow;
 import javafx.scene.image.Image;
@@ -52,6 +53,7 @@ import javafx.scene.input.KeyCode;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.scene.media.Media;
@@ -173,7 +175,7 @@ public class MediaGridCellFactory implements Callback<GridView<MediaFile>, GridC
             EditPipeline.filtersChanged(selectedMediaItem, I18n.t("history.resetCrop"));     // saves, thumbnails, history
             lightController.getImageStackPane().getChildren().clear();
             lightController.getImageStackPane().getChildren().add(lightController.getImageView());
-            lightController.getOptionPane().getChildren().clear();
+            lightController.getOptionPane().getChildren().remove(resetCrop);
             selectedCell.requestFocus();
         });
     }
@@ -512,8 +514,9 @@ public class MediaGridCellFactory implements Callback<GridView<MediaFile>, GridC
 
         if (selectedCell.getItem().getCropView() != null) {
             resetCrop.setVisible(true);
-            lightController.getOptionPane().getChildren().clear();
-            lightController.getOptionPane().getChildren().add(resetCrop);
+            if (!lightController.getOptionPane().getChildren().contains(resetCrop)) {
+                lightController.getOptionPane().getChildren().add(0, resetCrop);
+            }
         } else {
             resetCrop.setVisible(false);
         }
@@ -631,7 +634,7 @@ public class MediaGridCellFactory implements Callback<GridView<MediaFile>, GridC
         lightController.getCameraLabel().textProperty().unbind();
         lightController.getFilenameLabel().setText("");
         lightController.getRatingControl().ratingProperty().unbind();
-        lightController.getOptionPane().getChildren().clear();
+        lightController.getOptionPane().getChildren().remove(resetCrop);
 
         lightController.cancelCrop();
         lightController.getImageStackPane().getChildren().setAll(lightController.getImageView());
@@ -765,7 +768,7 @@ public class MediaGridCellFactory implements Callback<GridView<MediaFile>, GridC
         hb.setAlignment(Pos.CENTER);
         hb.setPadding(new Insets(5, 0, 0, 0));
         Button setFrontImageButton = new Button();
-        FontIcon setFrontImageIcon = new FontIcon("ti-check-box:20");
+        FontIcon setFrontImageIcon = new FontIcon("fa-check-circle:20");
         setFrontImageButton.setId("toolbutton");
         setFrontImageButton.setTooltip(new Tooltip(I18n.t("lighttable.toTop")));
         setFrontImageButton.setGraphic(setFrontImageIcon);
@@ -812,9 +815,14 @@ public class MediaGridCellFactory implements Callback<GridView<MediaFile>, GridC
             mediaGrid.setCellWidth(defaultCellWidth + 3 * zoomSlider.getValue());
             mediaGrid.setCellHeight(defaultCellHight + 3 * zoomSlider.getValue());
         });
+        StackPane gridHolder = new StackPane(mediaGrid);
+        VBox.setVgrow(gridHolder, Priority.ALWAYS);
+        Loupe loupe = Loupe.forStack(gridHolder, sortedMediaList);
+        ToggleButton loupeButton = loupe.createButton();
+        hb.getChildren().add(loupeButton);
         hb.getChildren().add(zoomSlider);
         vbox.getChildren().add(hb);
-        vbox.getChildren().add(mediaGrid);
+        vbox.getChildren().add(gridHolder);
         vbox.setAlignment(Pos.TOP_LEFT);
         int width = sortedMediaList.size() * 95 * 2;
         if (width > 600) {
@@ -827,6 +835,7 @@ public class MediaGridCellFactory implements Callback<GridView<MediaFile>, GridC
         }
         popOver.requestFocus();
         popOver.setOnHidden((t) -> {
+            loupe.dispose();
             if (factory.isChanged()) {
                 //fire mousevent
                 selectedCell.fireEvent(new MouseEvent(MouseEvent.MOUSE_CLICKED, 0,

@@ -324,6 +324,20 @@ public class EditorMediaViewController implements Initializable {
         setMediaFileForEdit(selectedMediaItem);
     }
 
+    /**
+     * Another photo chosen in the editor (photo strip): all panels of the
+     * editor show it, like the previous/next buttons do.
+     */
+    public void selectMediaFile(MediaFile f) {
+        if (f == null || f == selectedMediaFile) {
+            return;
+        }
+        cancleTask();
+        editMetadataController.setMediaFileForEdit(f);
+        editorToolsController.setMediaFileForEdit(f);
+        setMediaFileForEdit(f);
+    }
+
     @FXML
     private void selectNextButtonAction(ActionEvent event) {
         nextMediaItem();

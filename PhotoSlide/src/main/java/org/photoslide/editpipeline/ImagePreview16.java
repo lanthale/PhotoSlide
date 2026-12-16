@@ -76,6 +76,8 @@ public final class ImagePreview16 {
     /** Viewport in pixels of the original, null = whole image. JavaFX thread only. */
     private Rectangle2D fullViewport;
     private boolean settingViewport;
+    /** true = the tools are left out (LightZone's eye button: the original). */
+    private volatile boolean showOriginal;
 
     /** Settings the next render uses. */
     private record Pending(List<ImageFilter> filters, Geometry geometry) {
@@ -198,7 +200,7 @@ public final class ImagePreview16 {
         source = null;
         sourceFrame = f.getSelectedFrame();
         updateProxySize();
-        pending.set(Pending.of(f));
+        pending.set(settingsOf(f));
         executor.submit(() -> {
             if (gen != generation.get()) {
                 return;
@@ -266,7 +268,7 @@ public final class ImagePreview16 {
         if (f == null) {
             return;
         }
-        pending.set(Pending.of(f));
+        pending.set(settingsOf(f));
         final long gen = generation.get();
         final long change = changes.incrementAndGet();
         if (proxyQueued.compareAndSet(false, true)) {
@@ -282,6 +284,26 @@ public final class ImagePreview16 {
                 render(gen, false, false);
             }
         }), FULL_RENDER_DELAY_MS, TimeUnit.MILLISECONDS);
+    }
+
+    /**
+     * Shows the photo without its tools (crop and rotation stay) while on,
+     * like LightZone's eye button. JavaFX thread.
+     */
+    public void setShowOriginal(boolean on) {
+        if (showOriginal != on) {
+            showOriginal = on;
+            refresh();
+        }
+    }
+
+    public boolean isShowingOriginal() {
+        return showOriginal;
+    }
+
+    private Pending settingsOf(MediaFile f) {
+        Pending p = Pending.of(f);
+        return showOriginal ? new Pending(List.of(), p.geometry()) : p;
     }
 
     /** Stops showing the file and frees the buffers. JavaFX thread. */

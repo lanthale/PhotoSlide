@@ -36,8 +36,12 @@ import org.photoslide.imageops.mask.ColorSelection;
  */
 public final class Styles {
 
-    /** One style: the tools it adds, in the order they are applied. */
-    public record Style(String category, String name, List<Supplier<AbstractImageFilter>> tools) {
+    /**
+     * One style: the tools it adds, in the order they are applied.
+     *
+     * @param own true = saved by the user (UserStyles), name is its file name
+     */
+    public record Style(String category, String name, List<Supplier<AbstractImageFilter>> tools, boolean own) {
     }
 
     private static final List<Style> STYLES = new ArrayList<>();
@@ -124,11 +128,19 @@ public final class Styles {
     private Styles() {
     }
 
-    /** All styles, grouped by category in LightZone's order. */
+    /**
+     * All styles, grouped by category in LightZone's order, and the styles
+     * saved by the user last (read from disk on every call).
+     */
     public static Map<String, List<Style>> byCategory() {
         Map<String, List<Style>> map = new LinkedHashMap<>();
         for (Style s : STYLES) {
             map.computeIfAbsent(s.category(), k -> new ArrayList<>()).add(s);
+        }
+        String own = I18n.t("styles.own");
+        for (String name : UserStyles.names()) {
+            map.computeIfAbsent(own, k -> new ArrayList<>())
+                    .add(new Style(own, name, UserStyles.tools(name), true));
         }
         return map;
     }
@@ -159,7 +171,7 @@ public final class Styles {
     }
 
     private static void add(String category, String name, Tool... tools) {
-        STYLES.add(new Style(styleText(category), styleText(name), List.copyOf(Arrays.asList(tools))));
+        STYLES.add(new Style(styleText(category), styleText(name), List.copyOf(Arrays.asList(tools)), false));
     }
 
     /** A tool with values and layer settings; creates a new instance on every get(). */

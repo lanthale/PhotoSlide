@@ -61,6 +61,9 @@ final class ViewTools {
     private static final KeyCombination UNDO = new KeyCodeCombination(KeyCode.Z, KeyCombination.SHORTCUT_DOWN);
     private static final KeyCombination REDO = new KeyCodeCombination(KeyCode.Z, KeyCombination.SHORTCUT_DOWN,
             KeyCombination.SHIFT_DOWN);
+    private static final boolean IS_MAC = System.getProperty("os.name", "").toLowerCase().contains("mac");
+    private static final KeyCombination ORIGINAL = new KeyCodeCombination(KeyCode.O,
+            KeyCombination.SHORTCUT_DOWN, KeyCombination.SHIFT_DOWN);
     private static final KeyCombination REDO_Y = new KeyCodeCombination(KeyCode.Y, KeyCombination.SHORTCUT_DOWN);
 
     private final ImageView view;
@@ -75,6 +78,7 @@ final class ViewTools {
     private final Button oneToOne;
     private final Button zoomIn;
     private final Button zoomOut;
+    private final Button original;
     private final ToggleButton crop;
     private final ToggleButton rotate;
     private final Button rotateLeft;
@@ -125,6 +129,10 @@ final class ViewTools {
         zoomIn.setOnAction(e -> zoomBy(ZOOM_STEP));
         zoomOut = button("fa-search-minus", I18n.t("view.smaller"));
         zoomOut.setOnAction(e -> zoomBy(1 / ZOOM_STEP));
+        // LightZone's eye button: the original while the button (or the O key) is held
+        original = button("fa-eye", I18n.t("view.originalTip", ORIGINAL.getDisplayText()));
+        original.addEventHandler(MouseEvent.MOUSE_PRESSED, e -> preview.setShowOriginal(true));
+        original.addEventHandler(MouseEvent.MOUSE_RELEASED, e -> preview.setShowOriginal(false));
         crop = toggle("fa-crop", I18n.t("view.cropTip"));
         crop.setOnAction(e -> {
             if (crop.isSelected()) {
@@ -151,7 +159,7 @@ final class ViewTools {
         flipV.setOnAction(e -> flip(false));
 
         bar.getItems().addAll(0, java.util.List.of(undo, redo, new Separator(), fit, oneToOne, zoomIn, zoomOut,
-                new Separator(), crop, rotate, new Separator(), rotateLeft, rotateRight, flipH, flipV));
+                new Separator(), original, new Separator(), crop, rotate, new Separator(), rotateLeft, rotateRight, flipH, flipV));
 
         // settings of the active mode
         aspect.setOnAction(e -> overlay.setAspect(aspectValue()));
@@ -223,10 +231,12 @@ final class ViewTools {
         // (Cmd+Z and Cmd+Shift+Z are the accelerators of the Edit menu)
         stack.sceneProperty().addListener((o, oldScene, newScene) -> {
             if (oldScene != null) {
-                oldScene.removeEventFilter(KeyEvent.KEY_PRESSED, this::keyPressed);
+                oldScene.removeEventFilter(KeyEvent.KEY_PRESSED, keyPressed);
+                oldScene.removeEventFilter(KeyEvent.KEY_RELEASED, keyReleased);
             }
             if (newScene != null) {
-                newScene.addEventFilter(KeyEvent.KEY_PRESSED, this::keyPressed);
+                newScene.addEventFilter(KeyEvent.KEY_PRESSED, keyPressed);
+                newScene.addEventFilter(KeyEvent.KEY_RELEASED, keyReleased);
             }
         });
         EditPipeline.addReloadListener(f -> {
@@ -337,12 +347,30 @@ final class ViewTools {
         }
     }
 
+    private final javafx.event.EventHandler<KeyEvent> keyPressed = this::keyPressed;
+    private final javafx.event.EventHandler<KeyEvent> keyReleased = this::keyReleased;
+
     private void keyPressed(KeyEvent e) {
         if (file == null || !isShowing() || e.getTarget() instanceof TextInputControl) {
             return;
         }
         if (REDO_Y.match(e)) {
             redo();
+            e.consume();
+        } else if (ORIGINAL.match(e)) {
+            preview.setShowOriginal(true);
+            e.consume();
+        }
+    }
+
+    private void keyReleased(KeyEvent e) {
+        // macOS reports the release of O at once while Cmd is held (the original
+        // would only flicker): there only releasing Cmd or Shift ends it
+        KeyCode c = e.getCode();
+        boolean ends = c == KeyCode.SHIFT || c == KeyCode.META || c == KeyCode.CONTROL
+                || c == KeyCode.COMMAND || (c == KeyCode.O && !IS_MAC);
+        if (preview.isShowingOriginal() && ends) {
+            preview.setShowOriginal(false);
             e.consume();
         }
     }

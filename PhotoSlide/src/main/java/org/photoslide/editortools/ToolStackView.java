@@ -92,6 +92,11 @@ public final class ToolStackView {
     private final MenuButton addButton = new MenuButton(I18n.t("tools.addTool"));
     private final DropperHost dropperHost;
     private MediaFile file;
+    /** The tools the panes show, in their order. */
+    private List<AbstractImageFilter> shown = List.of();
+    /** The open tool panes (by instance); cleared when another photo is shown. */
+    private final java.util.Set<AbstractImageFilter> expanded
+            = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
 
     public ToolStackView(DropperHost dropperHost) {
         this.dropperHost = dropperHost;
@@ -119,6 +124,9 @@ public final class ToolStackView {
     public void setFile(MediaFile f) {
         dropperHost.cancelPick();
         dropperHost.showRegion(null);
+        if (f != file) {
+            expanded.clear();
+        }
         file = f;
         addButton.setDisable(f == null);
         rebuild();
@@ -165,12 +173,37 @@ public final class ToolStackView {
         }
         file.getFilterList().add(f);
         list.add(f);
+        expanded.add(f);                    // a new tool is shown open to set it up
         structureChanged(list);
+    }
+
+    /**
+     * Shows the tools again if tools were added, removed or reordered from
+     * outside this view (pasted tools, a style); a change of values only
+     * keeps the panes. JavaFX thread.
+     */
+    public void syncWithFile() {
+        if (!sameInstances(shown, tools())) {
+            rebuild();
+        }
+    }
+
+    private static boolean sameInstances(List<AbstractImageFilter> a, List<AbstractImageFilter> b) {
+        if (a.size() != b.size()) {
+            return false;
+        }
+        for (int i = 0; i < a.size(); i++) {
+            if (a.get(i) != b.get(i)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private void rebuild() {
         box.getChildren().clear();
         List<AbstractImageFilter> list = tools();
+        shown = list;
         for (AbstractImageFilter f : list) {
             box.getChildren().add(pane(f, list));
         }
@@ -254,7 +287,15 @@ public final class ToolStackView {
         pane.setOnMouseClicked(e -> dropperHost.showRegion(f));
         pane.setContent(content);
         pane.setAnimated(false);
-        pane.setExpanded(true);
+        // closed when a photo is opened; a tool the user opened (or just added) stays open
+        pane.setExpanded(expanded.contains(f));
+        pane.expandedProperty().addListener((o, was, open) -> {
+            if (open) {
+                expanded.add(f);
+            } else {
+                expanded.remove(f);
+            }
+        });
         return pane;
     }
 

@@ -114,7 +114,7 @@
                               <Tooltip text="%browserLighttable.backspaceOrDeleteKeyForMark" />
                            </tooltip>
                         </Button>
-                        <Pane prefHeight="30.0" prefWidth="18.0" />
+                        <Pane prefHeight="30.0" prefWidth="80.0" />
                         <Button id="toolbutton" fx:id="copyButton" contentDisplay="TOP" mnemonicParsing="false" onAction="#copyButtonAction" text="%browserLighttable.copy">
                            <font>
                               <Font size="11.0" />
@@ -131,6 +131,29 @@
                               <FontIcon iconLiteral="fa-paste" iconSize="17" />
                            </graphic>
                         </Button>
+                        <Button id="toolbutton" fx:id="copyToolsButton" contentDisplay="TOP" disable="true" mnemonicParsing="false" onAction="#copyToolsButtonAction" text="%browserLighttable.copyTools">
+                           <font>
+                              <Font size="11.0" />
+                           </font>
+                           <graphic>
+                              <FontIcon iconLiteral="fa-sliders" iconSize="17" />
+                           </graphic>
+                           <tooltip>
+                              <Tooltip text="%browserLighttable.copyToolsTip" />
+                           </tooltip>
+                        </Button>
+                        <Button id="toolbutton" fx:id="pasteToolsButton" contentDisplay="TOP" disable="true" mnemonicParsing="false" onAction="#pasteToolsButtonAction" text="%browserLighttable.pasteTools">
+                           <font>
+                              <Font size="11.0" />
+                           </font>
+                           <graphic>
+                              <FontIcon iconLiteral="fa-magic" iconSize="17" />
+                           </graphic>
+                           <tooltip>
+                              <Tooltip text="%browserLighttable.pasteToolsTip" />
+                           </tooltip>
+                        </Button>
+                        <Pane prefHeight="30.0" prefWidth="80.0" />
                         <Button id="toolbutton" fx:id="stackButton" contentDisplay="TOP" mnemonicParsing="false" onAction="#stackButtonAction" text="%browserLighttable.stack">
                            <font>
                               <Font size="11.0" />
@@ -139,7 +162,6 @@
                               <FontIcon iconLiteral="fa-stack-overflow" iconSize="17" />
                            </graphic>
                         </Button>
-                        <Pane prefHeight="30.0" prefWidth="60.0" />
                         <Button id="toolbutton" fx:id="bookmarkButton" contentDisplay="TOP" mnemonicParsing="false" onAction="#bookmarkButtonAction" text="%browserLighttable.bookmark">
                            <font>
                               <Font size="11.0" />

@@ -261,6 +261,29 @@ public final class XmpSidecar {
         return crc.getValue();
     }
 
+    /**
+     * Writes only the tools into an XMP file of their own (saved styles).
+     */
+    public static void writeTools(Path path, List<ImageFilter> tools) throws IOException {
+        try {
+            XMPMeta meta = XMPMetaFactory.create();
+            putFilters(meta, tools);
+            Files.createDirectories(path.getParent());
+            Files.write(path, XMPMetaFactory.serializeToBuffer(meta, serializeOptions()));
+        } catch (XMPException ex) {
+            throw new IOException("Cannot write " + path, ex);
+        }
+    }
+
+    /** Reads the tools of a file written by writeTools. */
+    public static List<ImageFilter> readTools(Path path) throws IOException {
+        try {
+            return getFilters(readMeta(path));
+        } catch (XMPException ex) {
+            throw new IOException("Cannot read " + path, ex);
+        }
+    }
+
     private static XMPMeta readMeta(Path path) throws IOException, XMPException {
         if (Files.isRegularFile(path)) {
             return XMPMetaFactory.parseFromBuffer(Files.readAllBytes(path));
@@ -336,8 +359,16 @@ public final class XmpSidecar {
         m.setPropertyInteger(NS_PHOTOSLIDE, "StackPos", f.getStackPos());
         XmpFaceRegions.put(m, f, NS_PHOTOSLIDE);
 
+        putFilters(m, f.getFilterList());
+    }
+
+    /**
+     * Writes the tools as the ordered "Filters" array of the PhotoSlide
+     * namespace (replaces an existing one). Also used for saved styles.
+     */
+    public static void putFilters(XMPMeta m, List<ImageFilter> tools) throws XMPException {
         m.deleteProperty(NS_PHOTOSLIDE, "Filters");
-        List<ImageFilter> filters = new ArrayList<>(f.getFilterList());
+        List<ImageFilter> filters = new ArrayList<>(tools);
         filters.sort(Comparator.comparingInt(ImageFilter::getPosition));
         int i = 0;
         for (ImageFilter filter : filters) {
@@ -491,6 +522,15 @@ public final class XmpSidecar {
         }
         XmpFaceRegions.get(m, f, NS_PHOTOSLIDE);
 
+        // the sidecar is the reference: its tools replace any (cached) list
+        f.getFilterList().setAll(getFilters(m));
+    }
+
+    /**
+     * Reads the "Filters" array written by putFilters, sorted by position;
+     * unknown or invalid tools are left out.
+     */
+    public static List<ImageFilter> getFilters(XMPMeta m) throws XMPException {
         int filters = m.countArrayItems(NS_PHOTOSLIDE, "Filters");
         List<ImageFilter> list = new ArrayList<>();
         for (int i = 1; i <= filters; i++) {
@@ -509,8 +549,7 @@ public final class XmpSidecar {
             }
         }
         list.sort(Comparator.comparingInt(ImageFilter::getPosition));
-        // the sidecar is the reference: its tools replace any (cached) list
-        f.getFilterList().setAll(list);
+        return list;
     }
 
     private static String field(XMPMeta m, String item, String name) throws XMPException {

@@ -101,7 +101,7 @@ public class EditMediaGridCellFactory implements Callback<GridView<MediaFile>, G
     private void handleGridCellSelection(MouseEvent t) {
         selectedMediaFile = ((EditMediaGridCell) t.getSource()).getItem();
         selectedCell = (EditMediaGridCell) t.getSource();
-        mediaViewController.setMediaFileForEdit(selectedMediaFile);
+        mediaViewController.selectMediaFile(selectedMediaFile);
     }
 
     public MediaFile getSelectedMediaFile() {

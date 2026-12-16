@@ -15,7 +15,12 @@ import javafx.fxml.FXML;
 import javafx.fxml.Initializable;
 import javafx.scene.canvas.Canvas;
 import javafx.scene.canvas.GraphicsContext;
+import javafx.scene.control.Button;
 import javafx.scene.control.ProgressIndicator;
+import javafx.scene.control.Tooltip;
+import org.kordamp.ikonli.javafx.FontIcon;
+import org.photoslide.I18n;
+import org.photoslide.editpipeline.ToolClipboard;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.Tab;
 import javafx.scene.control.TabPane;
@@ -73,6 +78,9 @@ public class EditorToolsController implements Initializable {
     private SamplerView sampler;
     private ZoneFinderView zoneFinder;
     private ImagePreview16 preview;
+    private final Button copyTools = new Button();
+    private final Button pasteTools = new Button();
+    private final javafx.beans.property.BooleanProperty noFile = new javafx.beans.property.SimpleBooleanProperty(true);
 
     @Override
     public void initialize(URL url, ResourceBundle rb) {
@@ -160,7 +168,33 @@ public class EditorToolsController implements Initializable {
             }
         });
         toolHeader.getChildren().add(toolStack.addButton());
+        // LightZone's "Copy Tools" / "Paste Tools"
+        copyTools.setGraphic(new FontIcon("fa-copy"));
+        copyTools.setTooltip(new Tooltip(I18n.t("tools.copyTip")));
+        copyTools.setDisable(true);
+        copyTools.setOnAction(e -> {
+            List<AbstractImageFilter> chosen = ToolDialogs.chooseTools(copyTools, I18n.t("tools.copy"),
+                    ToolDialogs.toolsOf(selectedMediaFile));
+            if (!chosen.isEmpty()) {
+                ToolClipboard.copy(selectedMediaFile, chosen);
+            }
+        });
+        pasteTools.setGraphic(new FontIcon("fa-paste"));
+        pasteTools.setTooltip(new Tooltip(I18n.t("tools.pasteTip")));
+        pasteTools.disableProperty().bind(ToolClipboard.filledProperty().not().or(noFile));
+        pasteTools.setOnAction(e -> ToolClipboard.pasteInto(selectedMediaFile));
+        toolHeader.getChildren().addAll(copyTools, pasteTools);
         toolScroll.setContent(toolStack.node());
+        // tools added from outside the tool panel (paste tools, styles): show them
+        EditPipeline.addFilterListener(f -> {
+            if (f == selectedMediaFile) {
+                if (Platform.isFxApplicationThread()) {
+                    toolStack.syncWithFile();
+                } else {
+                    Platform.runLater(() -> toolStack.syncWithFile());
+                }
+            }
+        });
         // sidecar changed by another program: show the reloaded tools
         EditPipeline.addReloadListener(f -> {
             if (f == selectedMediaFile) {
@@ -179,6 +213,9 @@ public class EditorToolsController implements Initializable {
         }
         resetUI();
         selectedMediaFile = f;
+        noFile.set(false);
+        copyTools.disableProperty().unbind();
+        copyTools.disableProperty().bind(javafx.beans.binding.Bindings.isEmpty(f.getFilterList()));
         colorMask.setFile(f);
         zoneFinder.setFile(f);
         sampler.clear();

@@ -215,6 +215,10 @@ public class LighttableController implements Initializable {
     private Button copyButton;
     @FXML
     private Button pasteButton;
+    @FXML
+    private Button copyToolsButton;
+    @FXML
+    private Button pasteToolsButton;
     private Image dialogIcon;
     @FXML
     private ToggleButton showDeletedButton;
@@ -248,6 +252,8 @@ public class LighttableController implements Initializable {
         pref = Preferences.userRoot().node(NODE_NAME);
         imageProgress.setVisible(false);
         zoomSlider.setDisable(true);
+        copyToolsButton.setDisable(false);
+        pasteToolsButton.disableProperty().bind(org.photoslide.editpipeline.ToolClipboard.filledProperty().not());
         imageView.fitWidthProperty().bind(stackPane.widthProperty());
         imageView.fitHeightProperty().bind(stackPane.heightProperty());
         imageView.setVisible(false);
@@ -1410,6 +1416,47 @@ public class LighttableController implements Initializable {
     @FXML
     private void pasteButtonAction(ActionEvent event) {
         pastAction();
+    }
+
+    /** LightZone's "Copy Tools": the tools of the selected photo. */
+    @FXML
+    private void copyToolsButtonAction(ActionEvent event) {
+        MediaFile item = factory == null ? null : factory.getSelectedMediaItem();
+        if (item == null || item.getMediaType() != MediaFile.MediaTypes.IMAGE) {
+            return;
+        }
+        java.util.List<org.photoslide.imageops.AbstractImageFilter> tools
+                = org.photoslide.editortools.ToolDialogs.toolsOf(item);
+        if (tools.isEmpty()) {
+            org.photoslide.editortools.ToolDialogs.inform(copyToolsButton, I18n.t("tools.noToolsToCopy"));
+            return;
+        }
+        java.util.List<org.photoslide.imageops.AbstractImageFilter> chosen
+                = org.photoslide.editortools.ToolDialogs.chooseTools(copyToolsButton, I18n.t("tools.copy"), tools);
+        if (!chosen.isEmpty()) {
+            org.photoslide.editpipeline.ToolClipboard.copy(item, chosen);
+        }
+    }
+
+    /** LightZone's "Paste Tools": on top of the tools of all selected photos. */
+    @FXML
+    private void pasteToolsButtonAction(ActionEvent event) {
+        if (factory == null) {
+            return;
+        }
+        java.util.List<MediaFile> targets = new java.util.ArrayList<>(factory.getSelectionModel().getSelection());
+        if (targets.isEmpty() && factory.getSelectedMediaItem() != null) {
+            targets.add(factory.getSelectedMediaItem());
+        }
+        targets.removeIf(m -> m.getMediaType() != MediaFile.MediaTypes.IMAGE || m.getLoadingError());
+        if (targets.isEmpty()) {
+            return;
+        }
+        if (targets.size() > 1 && !org.photoslide.editortools.ToolDialogs.confirm(pasteToolsButton,
+                I18n.t("tools.pasteConfirm", targets.size()))) {
+            return;
+        }
+        org.photoslide.editpipeline.ToolClipboard.pasteInto(targets);
     }
 
     public void copyAction() {

@@ -65,10 +65,13 @@ public class EditorToolsController implements Initializable {
     private Tab maskTab;
     @FXML
     private Tab samplerTab;
+    @FXML
+    private Tab zoneFinderTab;
     private ToolStackView toolStack;
     private ToolStackView.DropperHost dropperHost;
     private ColorMaskView colorMask;
     private SamplerView sampler;
+    private ZoneFinderView zoneFinder;
     private ImagePreview16 preview;
 
     @Override
@@ -83,8 +86,13 @@ public class EditorToolsController implements Initializable {
         sampler = new SamplerView(executor);
         maskTab.setContent(colorMask.node());
         samplerTab.setContent(sampler.node());
+        zoneFinder = new ZoneFinderView(executor);
+        zoneFinderTab.setContent(zoneFinder.node());
         diagramTabs.getSelectionModel().selectedItemProperty().addListener(
-                (o, oldValue, newValue) -> colorMask.setShown(newValue == maskTab));
+                (o, oldValue, newValue) -> {
+                    colorMask.setShown(newValue == maskTab);
+                    zoneFinder.setShown(newValue == zoneFinderTab);
+                });
         // forwards to the editor view once it is connected (setDropperHost)
         toolStack = new ToolStackView(new ToolStackView.DropperHost() {
             @Override
@@ -129,6 +137,7 @@ public class EditorToolsController implements Initializable {
             public void showRegion(AbstractImageFilter tool) {
                 if (tool != null) {
                     colorMask.setTool(tool);
+                    zoneFinder.setTool(tool);
                 }
                 if (dropperHost != null) {
                     dropperHost.showRegion(tool);
@@ -143,6 +152,11 @@ public class EditorToolsController implements Initializable {
             @Override
             public ColorSelection selectedColors() {
                 return dropperHost != null ? dropperHost.selectedColors() : ColorSelection.NONE;
+            }
+
+            @Override
+            public void focusZone(int zone) {
+                zoneFinder.setFocusedZone(zone);
             }
         });
         toolHeader.getChildren().add(toolStack.addButton());
@@ -166,15 +180,22 @@ public class EditorToolsController implements Initializable {
         resetUI();
         selectedMediaFile = f;
         colorMask.setFile(f);
+        zoneFinder.setFile(f);
         sampler.clear();
         toolStack.setFile(f);
     }
 
     /**
      * The mouse is over the pixel p of the original in the editor (null =
-     * outside the photo): shown in the sampler while its tab is open.
+     * outside the photo): shown in the sampler while its tab is open, and
+     * its zone in the zone finder while that tab is open.
      */
     public void sampleAt(Contour.Point p) {
+        if (zoneFinderTab.isSelected() && selectedMediaFile != null && preview != null) {
+            Image16 source = preview.getSource();
+            zoneFinder.sample(p == null ? null : source, p == null ? 0 : p.x(), p == null ? 0 : p.y());
+            return;
+        }
         if (!samplerTab.isSelected() || selectedMediaFile == null || preview == null) {
             return;
         }
@@ -198,6 +219,7 @@ public class EditorToolsController implements Initializable {
     public void setPreview(ImagePreview16 preview) {
         this.preview = preview;
         colorMask.setPreview(preview);
+        zoneFinder.setPreview(preview);
         preview.setOnRendered(this::updateHistogram);
     }
 
@@ -209,6 +231,7 @@ public class EditorToolsController implements Initializable {
             histogram = h;
             drawHistogram();
             colorMask.update();
+            zoneFinder.update();
             progressHistogramm.setVisible(false);
             if (drawingCanvas.getOpacity() == 0.0) {
                 FadeTransition ft1 = new FadeTransition(Duration.millis(500), drawingCanvas);

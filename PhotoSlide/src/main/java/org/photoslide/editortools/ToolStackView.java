@@ -82,6 +82,10 @@ public final class ToolStackView {
 
         /** Current colour selection of the editor (inactive = all colours). */
         ColorSelection selectedColors();
+
+        /** The zone (0..15) the mouse points at in a zone mapper, -1 = none. */
+        default void focusZone(int zone) {
+        }
     }
 
     private final VBox box = new VBox(4);
@@ -503,7 +507,7 @@ public final class ToolStackView {
                         f.setValue(p.index() + i, values[i]);
                     }
                     changed();
-                });
+                }, dropperHost::focusZone);
                 Label hint = new Label(I18n.t("tools.zonesHint"));
                 hint.setWrapText(true);
                 hint.setTextFill(Color.web("#9f9f9f"));

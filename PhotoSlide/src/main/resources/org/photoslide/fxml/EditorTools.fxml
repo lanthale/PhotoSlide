@@ -29,6 +29,7 @@
             </Tab>
             <Tab fx:id="maskTab" text="%editorTools.colorMask" />
             <Tab fx:id="samplerTab" text="%editorTools.sampler" />
+            <Tab fx:id="zoneFinderTab" text="%editorTools.zoneFinder" />
          </tabs>
       </TabPane>
       <VBox fx:id="titlePaneBox" spacing="6.0" AnchorPane.bottomAnchor="10.0" AnchorPane.leftAnchor="10.0" AnchorPane.rightAnchor="10.0" AnchorPane.topAnchor="175.0">

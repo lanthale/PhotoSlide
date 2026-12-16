@@ -33,7 +33,9 @@ public record ParamSpec(String key, String label, Kind kind, int index, int coun
         /** colour picked from the image with the dropper: linear working space, 3 values, -1 = none */
         PICK,
         /** zone mapper: count points, -1 = not set, otherwise 0..1 */
-        ZONES
+        ZONES,
+        /** lens profile from the lensfun database: block of resolved coefficients (LensProfile) */
+        LENS
     }
 
     public static ParamSpec slider(String key, String label, int index, float min, float max,
@@ -62,5 +64,9 @@ public record ParamSpec(String key, String label, Kind kind, int index, int coun
         float[] def = new float[count];
         java.util.Arrays.fill(def, -1f);
         return new ParamSpec(key, label, Kind.ZONES, index, count, 0, 1, 0.005f, def, List.of());
+    }
+
+    public static ParamSpec lens(String key, String label, int index, float[] defaults) {
+        return new ParamSpec(key, label, Kind.LENS, index, defaults.length, 0, 1, 1, defaults.clone(), List.of());
     }
 }

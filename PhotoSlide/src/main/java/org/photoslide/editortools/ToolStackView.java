@@ -92,6 +92,7 @@ public final class ToolStackView {
     private final MenuButton addButton = new MenuButton(I18n.t("tools.addTool"));
     private final DropperHost dropperHost;
     private MediaFile file;
+    private AbstractImageFilter justAdded;
     /** The tools the panes show, in their order. */
     private List<AbstractImageFilter> shown = List.of();
     /** The open tool panes (by instance); cleared when another photo is shown. */
@@ -174,7 +175,9 @@ public final class ToolStackView {
         file.getFilterList().add(f);
         list.add(f);
         expanded.add(f);                    // a new tool is shown open to set it up
+        justAdded = f;                      // e.g. the lens profile is searched only for a new tool
         structureChanged(list);
+        justAdded = null;
     }
 
     /**
@@ -553,6 +556,16 @@ public final class ToolStackView {
                 hint.setWrapText(true);
                 hint.setTextFill(Color.web("#9f9f9f"));
                 return new VBox(2, zm, hint);
+            }
+            case LENS -> {
+                float[] block = new float[p.count()];
+                System.arraycopy(v, p.index(), block, 0, p.count());
+                return new LensProfileControl(block, file == null ? null : file.getPathStorage(), f == justAdded, values -> {
+                    for (int i = 0; i < values.length; i++) {
+                        f.setValue(p.index() + i, values[i]);
+                    }
+                    changed();
+                });
             }
             default -> {
                 return new Label(p.label());

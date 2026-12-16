@@ -112,6 +112,16 @@ public class ExportDialogController implements Initializable {
     private Tooltip outputDirToolTip;
     @FXML
     private ComboBox<String> sortComboBox;
+    @FXML
+    private ComboBox<String> sizeModeCombo;
+    @FXML
+    private TextField sizeAText;
+    @FXML
+    private TextField sizeBText;
+    @FXML
+    private Label sizeTimesLabel;
+    private final java.util.prefs.Preferences sizePrefs
+            = java.util.prefs.Preferences.userRoot().node("org/photoslide/export");
 
     private MarkerLayer markerPos;
 
@@ -236,6 +246,58 @@ public class ExportDialogController implements Initializable {
         outputDirToolTip.textProperty().bind(outputDirText.textProperty());
         sortComboBox.getItems().addAll(I18n.t("export.sort.recordTime"), I18n.t("export.sort.actualView"));
         sortComboBox.getSelectionModel().selectFirst();
+        initSize();
+    }
+
+    /** Export size (LightZone's size fields), remembered between exports. */
+    private void initSize() {
+        sizeModeCombo.getItems().addAll(I18n.t("export.size.original"), I18n.t("export.size.longEdge"),
+                I18n.t("export.size.fit"));
+        java.util.function.UnaryOperator<javafx.scene.control.TextFormatter.Change> digits
+                = c -> c.getControlNewText().matches("\\d{0,5}") ? c : null;
+        sizeAText.setTextFormatter(new javafx.scene.control.TextFormatter<>(digits));
+        sizeBText.setTextFormatter(new javafx.scene.control.TextFormatter<>(digits));
+        sizeAText.setText(Integer.toString(sizePrefs.getInt("sizeA", 2048)));
+        sizeBText.setText(Integer.toString(sizePrefs.getInt("sizeB", 1536)));
+        sizeModeCombo.getSelectionModel().selectedIndexProperty().addListener((o, old, i) -> {
+            int mode = i.intValue();
+            sizeAText.setDisable(mode == 0);
+            boolean two = mode == 2;
+            sizeBText.setVisible(two);
+            sizeTimesLabel.setVisible(two);
+        });
+        int mode = Math.max(0, Math.min(2, sizePrefs.getInt("sizeMode", 0)));
+        sizeModeCombo.getSelectionModel().select(mode);
+        sizeAText.setDisable(mode == 0);
+        sizeBText.setVisible(mode == 2);
+        sizeTimesLabel.setVisible(mode == 2);
+    }
+
+    /** The chosen export size; also remembered for the next export. */
+    public ExportSize getExportSize() {
+        int mode = Math.max(0, sizeModeCombo.getSelectionModel().getSelectedIndex());
+        int a = parse(sizeAText.getText());
+        int b = parse(sizeBText.getText());
+        sizePrefs.putInt("sizeMode", mode);
+        if (a > 0) {
+            sizePrefs.putInt("sizeA", a);
+        }
+        if (b > 0) {
+            sizePrefs.putInt("sizeB", b);
+        }
+        return switch (mode) {
+            case 1 -> a > 0 ? new ExportSize(ExportSize.Mode.LONG_EDGE, a, 0) : ExportSize.ORIGINAL_SIZE;
+            case 2 -> a > 0 && b > 0 ? new ExportSize(ExportSize.Mode.FIT, a, b) : ExportSize.ORIGINAL_SIZE;
+            default -> ExportSize.ORIGINAL_SIZE;
+        };
+    }
+
+    private static int parse(String s) {
+        try {
+            return s == null || s.isBlank() ? 0 : Integer.parseInt(s.trim());
+        } catch (NumberFormatException ex) {
+            return 0;
+        }
     }
 
     @FXML

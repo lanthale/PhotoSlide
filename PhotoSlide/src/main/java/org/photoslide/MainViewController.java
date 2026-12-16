@@ -699,6 +699,8 @@ public class MainViewController implements Initializable {
             // the temporary files of the export must not show up in the collection tree:
             // the watcher ignores the output folder (only this one) until the export ended
             final Path exportDir = Path.of(diag.getController().getOutputDir());
+            // read on the JavaFX thread (also remembers the choice)
+            final ExportSize exportSizeChoice = diag.getController().getExportSize();
             collectionsPaneController.pauseWatch(exportDir);
             Task<Boolean> task = new Task<>() {
                 @Override
@@ -731,6 +733,7 @@ public class MainViewController implements Initializable {
                         exportList.sort(Comparator.comparing(MediaFile::getRecordTime));
                     }
                     //end sort
+                    final ExportSize exportSize = exportSizeChoice;
                     int i = 0;
                     for (MediaFile mediaItem : exportList) {
                         if (this.isCancelled() == false) {
@@ -778,6 +781,7 @@ public class MainViewController implements Initializable {
                                 if (mediaItem.getRotationAngleProperty().get() != 0) {
                                     fromFXImage = getRotatedImage(fromFXImage, mediaItem.getRotationAngleProperty().get());
                                 }
+                                fromFXImage = exportSize.scale(fromFXImage);
 
                                 FileOutputStream fo = new FileOutputStream(outFileStr, false);
                                 ImageWriter writer = ImageIO.getWriter(imageType);

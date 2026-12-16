@@ -362,6 +362,24 @@ public final class EditPipeline {
         return FxImage16.toImage(rotateQuarters(result, (int) Math.round(rotation / 90) % 4));
     }
 
+    /**
+     * Pixel size {width, height} of the finished photo at full resolution
+     * (after crop and rotation), e.g. for the print resolution.
+     */
+    public static int[] finalSize(MediaFile file) throws IOException {
+        Image16 source = loadSource(file);
+        Rectangle2D crop = file.getCropView();
+        int w = source.width();
+        int h = source.height();
+        if (crop != null && crop.getWidth() > 0 && crop.getHeight() > 0) {
+            w = (int) Math.round(crop.getWidth());
+            h = (int) Math.round(crop.getHeight());
+        }
+        double rotation = ((file.getRotationAngleProperty().get() % 360) + 360) % 360;
+        int q = (int) Math.round(rotation / 90) % 4;
+        return q % 2 == 1 ? new int[]{h, w} : new int[]{w, h};
+    }
+
     /** Turns the image clockwise by quarters (0..3). */
     static Image16 rotateQuarters(Image16 img, int quarters) {
         if (quarters == 0) {

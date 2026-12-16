@@ -37,11 +37,22 @@ public final class DisplaySurface {
      * exactly the size of the surface.
      */
     public void update(Image16 img, boolean dither) {
+        update(img, dither, null);
+    }
+
+    /**
+     * As {@link #update(Image16, boolean)}, with the soft proof of a printer
+     * profile applied (null = none).
+     */
+    public void update(Image16 img, boolean dither, org.photoslide.editpipeline.ColorProof proof) {
         if (img.width() != width || img.height() != height) {
             throw new IllegalArgumentException("Image size " + img.width() + "x" + img.height()
                     + " does not match the surface " + width + "x" + height);
         }
         final int[] argb = Display16.toArgb(img, dither);
+        if (proof != null) {
+            proof.proof(argb);
+        }
         Runnable copy = () -> pixelBuffer.updateBuffer(pb -> {
             IntBuffer b = pb.getBuffer();
             b.clear();

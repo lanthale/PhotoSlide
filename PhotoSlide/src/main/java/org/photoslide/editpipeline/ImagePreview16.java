@@ -301,6 +301,23 @@ public final class ImagePreview16 {
         return showOriginal;
     }
 
+    private volatile ColorProof proof;
+
+    /**
+     * Soft proof: shows the photo as the printer profile prints it (null =
+     * off). JavaFX thread.
+     */
+    public void setProof(ColorProof proof) {
+        if (this.proof != proof) {
+            this.proof = proof;
+            refresh();
+        }
+    }
+
+    public ColorProof getProof() {
+        return proof;
+    }
+
     private Pending settingsOf(MediaFile f) {
         Pending p = Pending.of(f);
         return showOriginal ? new Pending(List.of(), p.geometry()) : p;
@@ -381,7 +398,7 @@ public final class ImagePreview16 {
             }
         }
         final DisplaySurface s = surface;
-        s.update(result, true);
+        s.update(result, true, proof);
         if (onRendered != null) {
             onRendered.accept(result);
         }

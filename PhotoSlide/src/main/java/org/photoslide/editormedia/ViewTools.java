@@ -39,6 +39,7 @@ import org.photoslide.datamodel.MediaFile;
 import org.photoslide.editpipeline.EditHistory;
 import org.photoslide.editpipeline.EditPipeline;
 import org.photoslide.imageops.Geometry;
+import org.photoslide.editpipeline.ColorProof;
 import org.photoslide.editpipeline.ImagePreview16;
 
 /**
@@ -80,6 +81,7 @@ final class ViewTools {
     private final Button zoomOut;
     private final Button original;
     private final ToggleButton crop;
+    private final ToggleButton proof;
     private final ToggleButton rotate;
     private final Button rotateLeft;
     private final Button rotateRight;
@@ -133,6 +135,11 @@ final class ViewTools {
         original = button("fa-eye", I18n.t("view.originalTip", ORIGINAL.getDisplayText()));
         original.addEventHandler(MouseEvent.MOUSE_PRESSED, e -> preview.setShowOriginal(true));
         original.addEventHandler(MouseEvent.MOUSE_RELEASED, e -> preview.setShowOriginal(false));
+        // LightZone's proof button: the photo as the chosen printer profile prints it
+        proof = toggle("fa-print", I18n.t("view.proofOff"));
+        proof.setOnAction(e -> preview.setProof(proof.isSelected() ? ColorProof.current() : null));
+        updateProof(ColorProof.current());
+        ColorProof.currentProperty().addListener((o, old, p) -> updateProof(p));
         crop = toggle("fa-crop", I18n.t("view.cropTip"));
         crop.setOnAction(e -> {
             if (crop.isSelected()) {
@@ -159,7 +166,7 @@ final class ViewTools {
         flipV.setOnAction(e -> flip(false));
 
         bar.getItems().addAll(0, java.util.List.of(undo, redo, new Separator(), fit, oneToOne, zoomIn, zoomOut,
-                new Separator(), original, new Separator(), crop, rotate, new Separator(), rotateLeft, rotateRight, flipH, flipV));
+                new Separator(), original, proof, new Separator(), crop, rotate, new Separator(), rotateLeft, rotateRight, flipH, flipV));
 
         // settings of the active mode
         aspect.setOnAction(e -> overlay.setAspect(aspectValue()));
@@ -256,6 +263,18 @@ final class ViewTools {
         FontIcon i = new FontIcon(literal);
         i.setIconSize(ICON_SIZE);
         return i;
+    }
+
+    /** Proof button: only with a printer profile (chosen in the print dialog). */
+    private void updateProof(ColorProof p) {
+        proof.setDisable(p == null);
+        proof.getTooltip().setText(p == null ? I18n.t("view.proofOff") : I18n.t("view.proofTip", p.name()));
+        if (p == null) {
+            proof.setSelected(false);
+            preview.setProof(null);
+        } else if (proof.isSelected()) {
+            preview.setProof(p);
+        }
     }
 
     private static Button button(String icon, String tip) {

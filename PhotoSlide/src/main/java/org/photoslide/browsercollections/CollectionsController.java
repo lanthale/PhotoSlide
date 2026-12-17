@@ -6,6 +6,7 @@
 package org.photoslide.browsercollections;
 
 
+import org.photoslide.AotTraining;
 import org.photoslide.I18n;
 import org.photoslide.search.SearchIndex;
 import org.photoslide.faces.FaceService;
@@ -203,9 +204,12 @@ public class CollectionsController implements Initializable {
             @Override
             protected Boolean call() throws Exception {
                 if (collectionStorage.isEmpty()) {
-                    Platform.runLater(() -> {
-                        ShowEmptyHelp();
-                    });
+                    // not in the AOT training run: the modal dialog would stay open until it quits
+                    if (!AotTraining.active()) {
+                        Platform.runLater(() -> {
+                            ShowEmptyHelp();
+                        });
+                    }
                 } else {
                     collectionStorage.entrySet().stream().parallel().sorted(Map.Entry.comparingByKey()).parallel().forEachOrdered((dTree) -> {
                         if (this.isCancelled() == false) {
@@ -648,7 +652,7 @@ public class CollectionsController implements Initializable {
         stage.getIcons().add(iconImage);
         alert.getDialogPane().getScene().setFill(Paint.valueOf("rgb(80, 80, 80)"));
         Optional<ButtonType> result = alert.showAndWait();
-        if (result.get() == ButtonType.YES) {
+        if (result.isPresent() && result.get() == ButtonType.YES) {
             return true;
         } else {
             return false;
@@ -1348,7 +1352,7 @@ public class CollectionsController implements Initializable {
         Utility.centerChildWindowOnStage((Stage) alert.getDialogPane().getScene().getWindow(), (Stage) treeView.getScene().getWindow());
         alert.getDialogPane().getScene().setFill(Paint.valueOf("rgb(80, 80, 80)"));
         Optional<ButtonType> resultDiag = alert.showAndWait();
-        if (resultDiag.get() == ButtonType.OK) {
+        if (resultDiag.isPresent() && resultDiag.get() == ButtonType.OK) {
             deleteMenu.setDisable(true);
             mainController.getProgressPane().setVisible(true);
             mainController.getProgressbar().setProgress(ProgressBar.INDETERMINATE_PROGRESS);
@@ -1736,7 +1740,7 @@ public class CollectionsController implements Initializable {
         Utility.centerChildWindowOnStage((Stage) alert.getDialogPane().getScene().getWindow(), (Stage) accordionPane.getScene().getWindow());
         alert.getDialogPane().getScene().setFill(Paint.valueOf("rgb(80, 80, 80)"));
         Optional<ButtonType> resultDiag = alert.showAndWait();
-        if (resultDiag.get() == ButtonType.YES) {
+        if (resultDiag.isPresent() && resultDiag.get() == ButtonType.YES) {
             addExistingPath();
         }
     }
@@ -2021,7 +2025,7 @@ public class CollectionsController implements Initializable {
         stage.getIcons().add(iconImage);
         alert.getDialogPane().getScene().setFill(Paint.valueOf("rgb(80, 80, 80)"));
         Optional<ButtonType> result = alert.showAndWait();
-        if (result.get() == ButtonType.YES) {
+        if (result.isPresent() && result.get() == ButtonType.YES) {
             return true;
         } else {
             return false;

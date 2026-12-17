@@ -710,7 +710,7 @@ public class MainViewController implements Initializable {
         Utility.centerChildWindowOnStage((Stage) diag.getDialogPane().getScene().getWindow(), (Stage) progressPane.getScene().getWindow());
         diag.getDialogPane().getScene().setFill(Paint.valueOf("rgb(80, 80, 80)"));
         Optional<ButtonType> result = diag.showAndWait();
-        if (result.get() == ButtonType.OK) {
+        if (result.isPresent() && result.get() == ButtonType.OK) {
             Bounce bc = new Bounce(showProcessButton);
             bc.play();
             progressPane.setVisible(true);
@@ -1499,7 +1499,7 @@ public class MainViewController implements Initializable {
         alert.getDialogPane().getScene().setFill(Paint.valueOf("rgb(80, 80, 80)"));
         stage.getIcons().add(dialogIcon);
         Optional<ButtonType> result = alert.showAndWait();
-        if (result.get() == ButtonType.YES) {
+        if (result.isPresent() && result.get() == ButtonType.YES) {
             collectionsPaneController.getSearchIndexProcess().shutdown();
             // the DROP can wait for H2 locks of an index scan still finishing: not on the FX thread
             Thread.ofVirtual().start(() -> {
@@ -1543,7 +1543,7 @@ public class MainViewController implements Initializable {
         printDialog.getController().setAllPrintItems(lighttablePaneController.getFactory().getSelectionModel().getSelection());
 
         Optional<ButtonType> result = printDialog.showAndWait();
-        if (result.get() == ButtonType.OK) {
+        if (result.isPresent() && result.get() == ButtonType.OK) {
             printDialog.getController().print(statusLabelLeft, lighttablePaneController.getFactory().getSelectionModel().getSelection());
             statusLabelLeft.setVisible(true);
             statusLabelLeft.textProperty().unbind();

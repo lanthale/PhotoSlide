@@ -69,6 +69,9 @@ public final class Simd {
                 float rangeScale, int limit, float[] outA, float[] outB);
     }
 
+    /** Measurements before the Vector API counts as slower (see load). */
+    private static final int MEASURE_ROUNDS = 4;
+
     private static final Kernels KERNELS = load();
 
     /** true = the methods of this class use the Vector API. */
@@ -130,11 +133,20 @@ public final class Simd {
             // loaded by name: the class needs the module, which may be missing
             Kernels vector = (Kernels) Class.forName("org.photoslide.imageops.simd.VectorKernels")
                     .getDeclaredConstructor().newInstance();
+            Kernels scalar = new ScalarKernels();
             long tv = measure(vector);
-            long ts = measure(new ScalarKernels());
+            long ts = measure(scalar);
+            // under load (first filter while thumbnails load) the JIT may not have compiled
+            // the vector loop yet, and the interpreted Vector API is very slow: measure again
+            int rounds = 1;
+            while (tv >= ts && rounds < MEASURE_ROUNDS) {
+                tv = Math.min(tv, measure(vector));
+                ts = Math.min(ts, measure(scalar));
+                rounds++;
+            }
             boolean faster = tv < ts;
-            LOG.log(Level.INFO, "Vector API {0}: pow {1} µs vector, {2} µs scalar",
-                    new Object[]{faster ? "used" : "not used (slower on this CPU)", tv / 1000, ts / 1000});
+            LOG.log(Level.INFO, "Vector API {0}: pow {1} µs vector, {2} µs scalar ({3} rounds)",
+                    new Object[]{faster ? "used" : "not used (slower on this CPU)", tv / 1000, ts / 1000, rounds});
             return faster ? vector : null;
         } catch (ReflectiveOperationException | LinkageError | RuntimeException ex) {
             LOG.log(Level.WARNING, "Vector API not available", ex);

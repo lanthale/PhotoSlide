@@ -3,3 +3,4 @@
 --dest ${project.build.directory}
 --app-version ${app.version}
 --linux-shortcut
+--license-file ${project.basedir}/../LICENSE

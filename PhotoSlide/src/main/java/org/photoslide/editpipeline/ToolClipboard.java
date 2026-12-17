@@ -106,13 +106,9 @@ public final class ToolClipboard {
         double sf = (sx + sy) / 2;
         List<Contour> contours = new ArrayList<>();
         for (Contour c : r.contours()) {
-            List<Contour.Point> pts = new ArrayList<>();
-            for (Contour.Point p : c.points()) {
-                pts.add(new Contour.Point(p.x() * sx, p.y() * sy));
-            }
-            contours.add(new Contour(pts, (float) (c.feather() * sf), c.smooth(),
-                    Double.isNaN(c.sourceX()) ? c.sourceX() : c.sourceX() * sx,
-                    Double.isNaN(c.sourceY()) ? c.sourceY() : c.sourceY() * sy));
+            // points, Bézier handles and clone source scale alike
+            contours.add(c.transformed(p -> new Contour.Point(p.x() * sx, p.y() * sy))
+                    .withFeather((float) (c.feather() * sf)));
         }
         return r.withContours(contours);
     }

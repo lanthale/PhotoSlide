@@ -77,6 +77,10 @@ public class MediaFile implements Serializable {
     private Media media;
 
     private SimpleStringProperty title;
+    /** author / photographer (IPTC By-line, XMP dc:creator) */
+    private SimpleStringProperty creator;
+    /** copyright notice (IPTC Copyright Notice, XMP dc:rights) */
+    private SimpleStringProperty copyright;
     private SimpleStringProperty keywords;
     private SimpleStringProperty camera;
     private SimpleStringProperty comments;
@@ -161,6 +165,8 @@ public class MediaFile implements Serializable {
 
         mediaType = MediaTypes.NONE;
         title = new SimpleStringProperty();
+        creator = new SimpleStringProperty();
+        copyright = new SimpleStringProperty();
         keywords = new SimpleStringProperty();
         camera = new SimpleStringProperty();
         comments = new SimpleStringProperty();
@@ -187,6 +193,8 @@ public class MediaFile implements Serializable {
         faces = new SimpleStringProperty();
         filterList = FXCollections.observableArrayList();
         title = new SimpleStringProperty();
+        creator = new SimpleStringProperty();
+        copyright = new SimpleStringProperty();
         keywords = new SimpleStringProperty();
         camera = new SimpleStringProperty();
         comments = new SimpleStringProperty();
@@ -715,6 +723,32 @@ public class MediaFile implements Serializable {
 
     public SimpleStringProperty titleProperty() {
         return title;
+    }
+
+    public SimpleStringProperty creatorProperty() {
+        return creator;
+    }
+
+    public SimpleStringProperty copyrightProperty() {
+        return copyright;
+    }
+
+    /** Sets the author (any thread). */
+    public void setCreator(String value) {
+        if (Platform.isFxApplicationThread()) {
+            creator.set(value);
+        } else {
+            Platform.runLater(() -> creator.set(value));
+        }
+    }
+
+    /** Sets the copyright notice (any thread). */
+    public void setCopyright(String value) {
+        if (Platform.isFxApplicationThread()) {
+            copyright.set(value);
+        } else {
+            Platform.runLater(() -> copyright.set(value));
+        }
     }
 
     /**

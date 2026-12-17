@@ -120,6 +120,8 @@ public class ExportDialogController implements Initializable {
     private TextField sizeBText;
     @FXML
     private Label sizeTimesLabel;
+    @FXML
+    private TextField ppiText;
     private final java.util.prefs.Preferences sizePrefs
             = java.util.prefs.Preferences.userRoot().node("org/photoslide/export");
 
@@ -257,6 +259,9 @@ public class ExportDialogController implements Initializable {
                 = c -> c.getControlNewText().matches("\\d{0,5}") ? c : null;
         sizeAText.setTextFormatter(new javafx.scene.control.TextFormatter<>(digits));
         sizeBText.setTextFormatter(new javafx.scene.control.TextFormatter<>(digits));
+        ppiText.setTextFormatter(new javafx.scene.control.TextFormatter<>(
+                (java.util.function.UnaryOperator<javafx.scene.control.TextFormatter.Change>) c -> c.getControlNewText().matches("\\d{0,4}") ? c : null));
+        ppiText.setText(Integer.toString(sizePrefs.getInt("ppi", 300)));
         sizeAText.setText(Integer.toString(sizePrefs.getInt("sizeA", 2048)));
         sizeBText.setText(Integer.toString(sizePrefs.getInt("sizeB", 1536)));
         sizeModeCombo.getSelectionModel().selectedIndexProperty().addListener((o, old, i) -> {
@@ -290,6 +295,16 @@ public class ExportDialogController implements Initializable {
             case 2 -> a > 0 && b > 0 ? new ExportSize(ExportSize.Mode.FIT, a, b) : ExportSize.ORIGINAL_SIZE;
             default -> ExportSize.ORIGINAL_SIZE;
         };
+    }
+
+    /** Print resolution written into the files (PPI); remembered. */
+    public int getPpi() {
+        int ppi = parse(ppiText.getText());
+        if (ppi <= 0) {
+            ppi = 300;
+        }
+        sizePrefs.putInt("ppi", ppi);
+        return ppi;
     }
 
     private static int parse(String s) {

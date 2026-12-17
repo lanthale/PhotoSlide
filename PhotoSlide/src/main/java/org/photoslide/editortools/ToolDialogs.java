@@ -56,7 +56,7 @@ public final class ToolDialogs {
         VBox box = new VBox(6);
         List<CheckBox> checks = new ArrayList<>();
         for (AbstractImageFilter t : tools) {
-            StringBuilder text = new StringBuilder(t.displayName());
+            StringBuilder text = new StringBuilder(t.title());
             if (!t.getRegion().isEmpty()) {
                 text.append("  (").append(I18n.t("toolChooser.area")).append(')');
             }
@@ -109,7 +109,8 @@ public final class ToolDialogs {
         alert.showAndWait();
     }
 
-    private static void style(Dialog<?> dialog, Node owner) {
+    /** The app's dialog look (Dialogs.css, icon) and owner window. */
+    static void style(Dialog<?> dialog, Node owner) {
         dialog.getDialogPane().getStylesheets().add(
                 ToolDialogs.class.getResource("/org/photoslide/css/Dialogs.css").toExternalForm());
         Stage stage = (Stage) dialog.getDialogPane().getScene().getWindow();

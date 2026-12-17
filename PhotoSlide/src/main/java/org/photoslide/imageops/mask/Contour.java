@@ -1,8 +1,11 @@
 package org.photoslide.imageops.mask;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import java.awt.geom.Path2D;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.function.UnaryOperator;
 
 /**
  * One closed outline of a region, in pixels of the original image.
@@ -13,15 +16,96 @@ import java.util.List;
  * @param sourceX for clone and spot: centre of the area copied into this
  * outline, NaN if not used
  * @param sourceY see sourceX
+ * @param handles Bézier curve (LightZone's CubicBezierCurve): 2 * n points,
+ * handles[2i] = handle "in" and handles[2i+1] = handle "out" of point i;
+ * null = no Bézier curve (polygon or smooth spline)
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
-public record Contour(List<Point> points, float feather, boolean smooth, double sourceX, double sourceY) {
+public record Contour(List<Point> points, float feather, boolean smooth, double sourceX, double sourceY,
+        List<Point> handles) {
 
     public record Point(double x, double y) {
     }
 
     public Contour {
         points = List.copyOf(points);
+        handles = handles == null || handles.size() != 2 * points.size() ? null : List.copyOf(handles);
+    }
+
+    /** An outline without Bézier handles. */
+    public Contour(List<Point> points, float feather, boolean smooth, double sourceX, double sourceY) {
+        this(points, feather, smooth, sourceX, sourceY, null);
+    }
+
+    @JsonIgnore
+    public boolean isBezier() {
+        return handles != null;
+    }
+
+    public Contour withHandles(List<Point> h) {
+        return new Contour(points, feather, smooth, sourceX, sourceY, h);
+    }
+
+    public Contour withPoints(List<Point> pts, List<Point> h) {
+        return new Contour(pts, feather, smooth, sourceX, sourceY, h);
+    }
+
+    /** Handle "in" (side of the previous point) of point i; the point itself without Bézier. */
+    public Point handleIn(int i) {
+        return handles == null ? points.get(i) : handles.get(2 * i);
+    }
+
+    /** Handle "out" (side of the next point) of point i. */
+    public Point handleOut(int i) {
+        return handles == null ? points.get(i) : handles.get(2 * i + 1);
+    }
+
+    /**
+     * The same outline as a Bézier curve: a smooth spline gets exactly the
+     * control points it is drawn with, a polygon handles on its points, so
+     * the shape does not change.
+     */
+    public Contour toBezier() {
+        if (handles != null) {
+            return this;
+        }
+        int n = points.size();
+        List<Point> h = new ArrayList<>(2 * n);
+        for (int i = 0; i < n; i++) {
+            Point p = points.get(i);
+            if (!smooth || n < 3) {
+                h.add(p);
+                h.add(p);
+                continue;
+            }
+            Point prev = points.get((i - 1 + n) % n), next = points.get((i + 1) % n);
+            double tx = (next.x() - prev.x()) / 6, ty = (next.y() - prev.y()) / 6;
+            h.add(new Point(p.x() - tx, p.y() - ty));
+            h.add(new Point(p.x() + tx, p.y() + ty));
+        }
+        return new Contour(points, feather, false, sourceX, sourceY, h);
+    }
+
+    /** Points, handles and clone source mapped with f (move, resize). */
+    public Contour transformed(UnaryOperator<Point> f) {
+        List<Point> pts = new ArrayList<>(points.size());
+        for (Point p : points) {
+            pts.add(f.apply(p));
+        }
+        List<Point> h = null;
+        if (handles != null) {
+            h = new ArrayList<>(handles.size());
+            for (Point p : handles) {
+                h.add(f.apply(p));
+            }
+        }
+        double sx = sourceX, sy = sourceY;
+        if (hasSource()) {
+            Point s = f.apply(new Point(sourceX, sourceY));
+            sx = s.x();
+            sy = s.y();
+        }
+        return new Contour(pts, feather, smooth, sx, sy, h);
     }
 
     public boolean hasSource() {
@@ -29,11 +113,11 @@ public record Contour(List<Point> points, float feather, boolean smooth, double 
     }
 
     public Contour withFeather(float f) {
-        return new Contour(points, f, smooth, sourceX, sourceY);
+        return new Contour(points, f, smooth, sourceX, sourceY, handles);
     }
 
     public Contour withSource(double x, double y) {
-        return new Contour(points, feather, smooth, x, y);
+        return new Contour(points, feather, smooth, x, y, handles);
     }
 
     /** Centre of the bounding box (target of a clone). */
@@ -72,6 +156,16 @@ public record Contour(List<Point> points, float feather, boolean smooth, double 
             ys[i] = points.get(i).y() * scale - offsetY;
         }
         path.moveTo(xs[0], ys[0]);
+        if (handles != null) {
+            for (int i = 0; i < n; i++) {
+                int i1 = (i + 1) % n;
+                Point o = handles.get(2 * i + 1), in = handles.get(2 * i1);
+                path.curveTo(o.x() * scale - offsetX, o.y() * scale - offsetY,
+                        in.x() * scale - offsetX, in.y() * scale - offsetY, xs[i1], ys[i1]);
+            }
+            path.closePath();
+            return path;
+        }
         for (int i = 0; i < n; i++) {
             int i1 = (i + 1) % n;
             if (!smooth || n < 3) {

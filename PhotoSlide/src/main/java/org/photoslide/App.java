@@ -148,7 +148,13 @@ public class App extends Application {
 
     @Override
     public void init() throws Exception {
-        super.init(); //To change body of generated methods, choose Tools | Templates.              
+        super.init(); //To change body of generated methods, choose Tools | Templates.
+        // Set up Java2D (AWT) before any loader thread uses it. On macOS this
+        // asks the main thread (= the JavaFX thread) for the screen scale. If a
+        // loader thread does it first while the JavaFX thread draws into a
+        // BufferedImage (masks of tool areas, thumbnails), both wait for each
+        // other forever (spinning beach ball). Here, the JavaFX thread is free.
+        java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment();
         notifyPreloader(new ProgressNotification(0.2));
 
         notifyPreloader(new ProgressNotification(0.3));

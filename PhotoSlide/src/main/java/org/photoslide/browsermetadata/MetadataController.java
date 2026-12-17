@@ -125,6 +125,7 @@ import javafx.scene.SnapshotParameters;
 import javafx.scene.control.Accordion;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
+import javafx.scene.control.Tooltip;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.ContentDisplay;
 import javafx.scene.control.DialogPane;
@@ -239,6 +240,14 @@ public class MetadataController implements Initializable {
     @FXML
     private TextField captionTextField;
     @FXML
+    private TextField creatorTextField;
+    @FXML
+    private TextField copyrightTextField;
+    @FXML
+    private Button creatorDefaultButton;
+    @FXML
+    private Button copyrightDefaultButton;
+    @FXML
     private TextField recordDateField;
     @FXML
     private AnchorPane anchorKeywordPane;
@@ -324,6 +333,7 @@ public class MetadataController implements Initializable {
         keywordsChangeListener = new KeywordChangeListener();
         commentsChangeListener = new CommentsChangeListener();
         captionChangeListener = new CaptionChangeListener();
+        initCreatorCopyright();
         captionSaveDelay.setOnFinished((e) -> flushPendingSaves());
         commentSaveDelay.setOnFinished((e) -> flushPendingSaves());
         exposureTextField.textProperty().bindBidirectional(exposureSlider.valueProperty(), new NumberStringConverter("#.##"));
@@ -439,6 +449,8 @@ public class MetadataController implements Initializable {
             keywordText.getChildren().setAll(tags);
         }
         captionTextField.setText(file.titleProperty().get());
+        creatorTextField.setText(file.creatorProperty().get());
+        copyrightTextField.setText(file.copyrightProperty().get());
         if (file.commentsProperty().get() != null) {
             commentText.setText(file.commentsProperty().get());
         }
@@ -759,6 +771,10 @@ public class MetadataController implements Initializable {
                                 file.setKeywords(item.getValue());
                             case "Caption Abstract" ->
                                 file.setTitle(item.getValue());
+                            case "ByLine", "By Line", "By-line" ->
+                                file.setCreator(item.getValue());
+                            case "Copyright Notice" ->
+                                file.setCopyright(item.getValue());
                         }
                     }
                     break;
@@ -942,6 +958,8 @@ public class MetadataController implements Initializable {
         detachSaveListeners();
         keywordText.getChildren().addListener(keywordsChangeListener);
         captionTextField.textProperty().addListener(captionChangeListener);
+        creatorTextField.textProperty().addListener(captionChangeListener);
+        copyrightTextField.textProperty().addListener(captionChangeListener);
         commentText.textProperty().addListener(commentsChangeListener);
     }
 
@@ -949,6 +967,8 @@ public class MetadataController implements Initializable {
         flushPendingSaves();
         keywordText.getChildren().removeListener(keywordsChangeListener);
         captionTextField.textProperty().removeListener(captionChangeListener);
+        creatorTextField.textProperty().removeListener(captionChangeListener);
+        copyrightTextField.textProperty().removeListener(captionChangeListener);
         commentText.textProperty().removeListener(commentsChangeListener);
     }
 
@@ -967,6 +987,8 @@ public class MetadataController implements Initializable {
         gpsPlace.clear();
         commentText.clear();
         captionTextField.clear();
+        creatorTextField.clear();
+        copyrightTextField.clear();
         recordDateField.clear();
         progressPane.setVisible(false);
         anchorKeywordPane.setDisable(true);
@@ -1028,6 +1050,15 @@ public class MetadataController implements Initializable {
             iptcs.addAll(replaceDataSet(iptcdata, IPTCApplicationTag.OBJECT_NAME, mf.titleProperty().get()));
             iptcs.addAll(replaceDataSet(iptcdata, IPTCApplicationTag.CAPTION_ABSTRACT, mf.titleProperty().get()));
         }
+        // author and copyright: of the photo, otherwise the defaults
+        String creator = MetadataDefaults.orDefault(mf.creatorProperty().get(), MetadataDefaults.creator());
+        String copyright = MetadataDefaults.orDefault(mf.copyrightProperty().get(), MetadataDefaults.copyright());
+        if (!creator.isEmpty()) {
+            iptcs.addAll(replaceDataSet(iptcdata, IPTCApplicationTag.BY_LINE, creator));
+        }
+        if (!copyright.isEmpty()) {
+            iptcs.addAll(replaceDataSet(iptcdata, IPTCApplicationTag.COPYRIGHT_NOTICE, copyright));
+        }
         iptcs.addAll(replaceDataSet(iptcdata, IPTCApplicationTag.WRITER_EDITOR, "Photoslide " + new Utility().getAppVersion() + " http://www.photoslide.org"));
         if (overwriteGPS) {
             iptcs.addAll(replaceDataSet(iptcdata, IPTCApplicationTag.CITY, mf.placeProperty().get()));
@@ -1056,6 +1087,15 @@ public class MetadataController implements Initializable {
      *
      * @return the data sets of the tag
      */
+    /** Sets the data set, or removes it for an empty value. */
+    private static void setOrRemove(IPTC iptc, IPTCApplicationTag tag, String value) {
+        if (value == null || value.isBlank()) {
+            iptc.getDataSets().remove(tag);
+        } else {
+            replaceDataSet(iptc, tag, value.trim());
+        }
+    }
+
     private static List<IPTCDataSet> replaceDataSet(IPTC iptc, IPTCApplicationTag tag, String value) {
         List<IPTCDataSet> list = iptc.getDataSet(tag);
         if (list != null) {
@@ -1377,6 +1417,10 @@ public class MetadataController implements Initializable {
         // also for RAW: saveEdits writes them from the MediaFile
         file.setKeywords(keywords);
         file.setTitle(title);
+        final String creator = creatorTextField.getText() == null ? "" : creatorTextField.getText().trim();
+        final String copyright = copyrightTextField.getText() == null ? "" : copyrightTextField.getText().trim();
+        file.setCreator(creator);
+        file.setCopyright(copyright);
         final String description = file.getComments().get();
         if (actualMetadata == null) {
             actualMetadata = new MetadataResult();
@@ -1392,7 +1436,7 @@ public class MetadataController implements Initializable {
             @Override
             protected Boolean call() throws Exception {
                 if (this.isCancelled() == false) {
-                    updateKeywordsTitle(file, iptc, title, keywords, description);
+                    updateKeywordsTitle(file, iptc, title, keywords, description, creator, copyright);
                 }
                 return null;
             }
@@ -1416,7 +1460,8 @@ public class MetadataController implements Initializable {
      * @param iptcdata the IPTC metadata of the file, gets the new values
      * @param description the comment, for the XMP embedded in a JPEG
      */
-    private void updateKeywordsTitle(MediaFile file, IPTC iptcdata, String title, String keywords, String description) {
+    private void updateKeywordsTitle(MediaFile file, IPTC iptcdata, String title, String keywords, String description,
+            String creator, String copyright) {
         if (file.isRawImage()) {
             file.saveEdits();
             return;
@@ -1440,6 +1485,8 @@ public class MetadataController implements Initializable {
         }
         replaceDataSet(iptcdata, IPTCApplicationTag.OBJECT_NAME, title);
         replaceDataSet(iptcdata, IPTCApplicationTag.CAPTION_ABSTRACT, title);
+        setOrRemove(iptcdata, IPTCApplicationTag.BY_LINE, creator);
+        setOrRemove(iptcdata, IPTCApplicationTag.COPYRIGHT_NOTICE, copyright);
 
         List<IPTCDataSet> iptcs = new ArrayList<>();
         dataSets.values().forEach(iptcs::addAll);
@@ -1527,6 +1574,12 @@ public class MetadataController implements Initializable {
             addKeywordToAllField.requestFocus();
         });
         content.addRow(2, new Pane(), addKeywordToAllField, addKewordButton);
+        TextField creatorAll = new TextField(creatorTextField.getText());
+        creatorAll.setPromptText(I18n.t("meta.keepIfEmpty"));
+        content.addRow(3, new Label(I18n.t("meta.creator")), creatorAll, new Pane());
+        TextField copyrightAll = new TextField(copyrightTextField.getText());
+        copyrightAll.setPromptText(I18n.t("meta.keepIfEmpty"));
+        content.addRow(4, new Label(I18n.t("meta.copyright")), copyrightAll, new Pane());
 
         dialogPane.setContent(content);
         dialogPane.getStylesheets().add(
@@ -1549,6 +1602,8 @@ public class MetadataController implements Initializable {
 
             final String allTitle = titleText.getText();
             final String allKeywords = getKeywordsAsString(keywordsToAllText);
+            final String allCreator = creatorAll.getText() == null ? "" : creatorAll.getText().trim();
+            final String allCopyright = copyrightAll.getText() == null ? "" : copyrightAll.getText().trim();
             Task<Boolean> taskApplyToAll = new Task<>() {
                 @Override
                 protected Boolean call() throws Exception {
@@ -1565,6 +1620,12 @@ public class MetadataController implements Initializable {
                                 runOnFxThread(() -> {
                                     actFile.setKeywords(allKeywords);
                                     actFile.setTitle(allTitle);
+                                    if (!allCreator.isEmpty()) {
+                                        actFile.creatorProperty().set(allCreator);
+                                    }
+                                    if (!allCopyright.isEmpty()) {
+                                        actFile.copyrightProperty().set(allCopyright);
+                                    }
                                 });
                                 actFile.saveEdits();
                             } else {
@@ -1574,9 +1635,16 @@ public class MetadataController implements Initializable {
                                     runOnFxThread(() -> {
                                         actFile.setKeywords(allKeywords);
                                         actFile.setTitle(allTitle);
+                                        if (!allCreator.isEmpty()) {
+                                            actFile.creatorProperty().set(allCreator);
+                                        }
+                                        if (!allCopyright.isEmpty()) {
+                                            actFile.copyrightProperty().set(allCopyright);
+                                        }
                                     });
                                     IPTC iptc = metadata.getIptc() != null ? metadata.getIptc() : new IPTC();
-                                    updateKeywordsTitle(actFile, iptc, allTitle, allKeywords, actFile.getComments().get());
+                                    updateKeywordsTitle(actFile, iptc, allTitle, allKeywords, actFile.getComments().get(),
+                                            actFile.creatorProperty().get(), actFile.copyrightProperty().get());
                                 }
                             }
                             i++;
@@ -2060,6 +2128,28 @@ public class MetadataController implements Initializable {
             captionSaveDelay.playFromStart();
         }
 
+    }
+
+    /** Author and copyright fields: "set as default" buttons, defaults as prompt text. */
+    private void initCreatorCopyright() {
+        creatorDefaultButton.setTooltip(new Tooltip(I18n.t("meta.setDefault")));
+        copyrightDefaultButton.setTooltip(new Tooltip(I18n.t("meta.setDefault")));
+        creatorDefaultButton.setOnAction(e -> {
+            MetadataDefaults.setCreator(creatorTextField.getText());
+            showDefaults();
+        });
+        copyrightDefaultButton.setOnAction(e -> {
+            MetadataDefaults.setCopyright(copyrightTextField.getText());
+            showDefaults();
+        });
+        showDefaults();
+    }
+
+    private void showDefaults() {
+        String c = MetadataDefaults.creator();
+        String r = MetadataDefaults.copyright();
+        creatorTextField.setPromptText(c.isEmpty() ? "" : I18n.t("meta.defaultPrompt", c));
+        copyrightTextField.setPromptText(r.isEmpty() ? "" : I18n.t("meta.defaultPrompt", r));
     }
 
     /**

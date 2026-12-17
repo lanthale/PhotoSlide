@@ -127,9 +127,9 @@ public final class ColorMaskView {
         }
         Job job = new Job(preview.getSource(), filters, t, file.getGeometry());
         if (t != null) {
-            hint.setText(I18n.t("mask.hintTool", t.displayName()));
+            hint.setText(I18n.t("mask.hintTool", t.title()));
         } else if (tool != null) {
-            hint.setText(I18n.t("mask.hintWhole", tool.displayName()));
+            hint.setText(I18n.t("mask.hintWhole", tool.title()));
         } else {
             hint.setText(I18n.t("mask.hintEdited"));
         }

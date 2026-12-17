@@ -7,7 +7,8 @@ import java.util.List;
  * Text form of regions and colour selections for the XMP sidecar.
  *
  * Region: "N" or "I" (inverted), then per outline
- * "|feather;smooth;sourceX;sourceY;x,y x,y ...".
+ * "|feather;smooth;sourceX;sourceY;x,y x,y ..." and for a Bézier curve
+ * ";x,y x,y ..." with the handles (in, out per point).
  * Colour selection: nine values separated by ';' in record order.
  */
 public final class MaskCodec {
@@ -28,6 +29,17 @@ public final class MaskCodec {
                 sb.append(p.x()).append(',').append(p.y());
                 first = false;
             }
+            if (c.isBezier()) {
+                sb.append(';');
+                first = true;
+                for (Contour.Point p : c.handles()) {
+                    if (!first) {
+                        sb.append(' ');
+                    }
+                    sb.append(p.x()).append(',').append(p.y());
+                    first = false;
+                }
+            }
         }
         return sb.toString();
     }
@@ -41,23 +53,29 @@ public final class MaskCodec {
         boolean inverted = parts[0].startsWith("I");
         List<Contour> contours = new ArrayList<>();
         for (int i = 1; i < parts.length; i++) {
-            String[] f = parts[i].split(";", 5);
+            String[] f = parts[i].split(";", 6);
             if (f.length < 5) {
                 continue;
             }
-            List<Contour.Point> pts = new ArrayList<>();
-            for (String xy : f[4].trim().split("\\s+")) {
-                String[] c = xy.split(",");
-                if (c.length == 2) {
-                    pts.add(new Contour.Point(Double.parseDouble(c[0]), Double.parseDouble(c[1])));
-                }
-            }
+            List<Contour.Point> pts = points(f[4]);
+            List<Contour.Point> handles = f.length > 5 ? points(f[5]) : null;
             if (pts.size() >= 3) {
                 contours.add(new Contour(pts, Float.parseFloat(f[0]), "1".equals(f[1].trim()),
-                        Double.parseDouble(f[2]), Double.parseDouble(f[3])));
+                        Double.parseDouble(f[2]), Double.parseDouble(f[3]), handles));
             }
         }
         return new Region(contours, inverted);
+    }
+
+    private static List<Contour.Point> points(String s) {
+        List<Contour.Point> pts = new ArrayList<>();
+        for (String xy : s.trim().split("\\s+")) {
+            String[] c = xy.split(",");
+            if (c.length == 2) {
+                pts.add(new Contour.Point(Double.parseDouble(c[0]), Double.parseDouble(c[1])));
+            }
+        }
+        return pts;
     }
 
     public static String encode(ColorSelection c) {

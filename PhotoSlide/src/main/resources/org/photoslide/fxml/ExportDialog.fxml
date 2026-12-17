@@ -20,7 +20,7 @@
 <?import org.controlsfx.control.textfield.CustomTextField?>
 <?import org.kordamp.ikonli.javafx.FontIcon?>
 
-<AnchorPane maxHeight="-Infinity" maxWidth="-Infinity" minHeight="-Infinity" minWidth="-Infinity" prefHeight="420.0" prefWidth="911.0" stylesheets="@../css/Dialogs.css" xmlns="http://javafx.com/javafx/23" xmlns:fx="http://javafx.com/fxml/1" fx:controller="org.photoslide.ExportDialogController">
+<AnchorPane maxHeight="-Infinity" maxWidth="-Infinity" minHeight="-Infinity" minWidth="-Infinity" prefHeight="450.0" prefWidth="911.0" stylesheets="@../css/Dialogs.css" xmlns="http://javafx.com/javafx/23" xmlns:fx="http://javafx.com/fxml/1" fx:controller="org.photoslide.ExportDialogController">
    <children>
       <Label layoutX="84.0" layoutY="71.0" text="%exportDialog.filesequence" />
       <ComboBox fx:id="fileSequenceCombo" layoutX="164.0" layoutY="66.0" prefHeight="27.0" prefWidth="149.0" />
@@ -40,7 +40,7 @@
       <Label fx:id="exampleLabel" layoutX="392.0" layoutY="106.0" prefHeight="17.0" prefWidth="112.0" text="wildeben_1.jpg" textFill="#a8a4a4" textOverrun="CENTER_ELLIPSIS" />
       <Label layoutX="102.0" layoutY="36.0" text="%exportDialog.fileformat" />
       <ComboBox fx:id="fileFormatCombo" layoutX="164.0" layoutY="31.0" prefHeight="27.0" prefWidth="149.0" />
-      <GridPane hgap="10.0" layoutX="81.0" layoutY="290.0">
+      <GridPane hgap="10.0" layoutX="81.0" layoutY="320.0">
         <columnConstraints>
           <ColumnConstraints hgrow="SOMETIMES" maxWidth="170.0" minWidth="10.0" prefWidth="170.0" />
           <ColumnConstraints hgrow="SOMETIMES" maxWidth="170.0" minWidth="10.0" prefWidth="170.0" />
@@ -128,6 +128,13 @@
             <Label fx:id="sizeTimesLabel" text="×" />
             <TextField fx:id="sizeBText" prefWidth="60.0" />
             <Label text="px" />
+         </children>
+      </HBox>
+      <Label layoutX="96.0" layoutY="284.0" text="%exportDialog.ppi" />
+      <HBox alignment="CENTER_LEFT" layoutX="164.0" layoutY="279.0" spacing="5.0">
+         <children>
+            <TextField fx:id="ppiText" prefWidth="60.0" />
+            <Label text="PPI" />
          </children>
       </HBox>
    </children>

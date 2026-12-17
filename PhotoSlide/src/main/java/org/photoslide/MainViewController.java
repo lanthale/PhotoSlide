@@ -701,6 +701,7 @@ public class MainViewController implements Initializable {
             final Path exportDir = Path.of(diag.getController().getOutputDir());
             // read on the JavaFX thread (also remembers the choice)
             final ExportSize exportSizeChoice = diag.getController().getExportSize();
+            final int exportPpi = diag.getController().getPpi();
             collectionsPaneController.pauseWatch(exportDir);
             Task<Boolean> task = new Task<>() {
                 @Override
@@ -856,6 +857,8 @@ public class MainViewController implements Initializable {
                                     }
                                     metadataPaneController.exportBasicMetadata(mediaItem, metadata, outFileStr, diag.getController().getReplaceGPSCheckBox().isSelected());
                                 }
+                                // last: the metadata may bring the 72 PPI of the camera along
+                                ExportResolution.write(Path.of(outFileStr), imageType.getExtension(), exportPpi);
                             } catch (FileNotFoundException ex) {
                                 Logger.getLogger(MainViewController.class.getName()).log(Level.SEVERE, null, ex);
                             } catch (Exception ex) {

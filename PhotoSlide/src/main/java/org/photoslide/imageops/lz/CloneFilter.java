@@ -46,7 +46,7 @@ public class CloneFilter extends AbstractImageFilter {
 
     /** The region holds the clone areas, it does not limit the tool. */
     @Override
-    protected boolean regionIsMask() {
+    public boolean regionIsMask() {
         return false;
     }
 

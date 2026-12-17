@@ -50,6 +50,32 @@
                                     </VBox>
                                     <VBox>
                                        <children>
+                                          <Label text="%meta.creator" />
+                                          <HBox spacing="3.0">
+                                             <children>
+                                                <TextField fx:id="creatorTextField" HBox.hgrow="ALWAYS" />
+                                                <Button fx:id="creatorDefaultButton" mnemonicParsing="false">
+                                                   <graphic>
+                                                      <FontIcon iconLiteral="fa-thumb-tack" />
+                                                   </graphic>
+                                                </Button>
+                                             </children>
+                                          </HBox>
+                                          <Label text="%meta.copyright" />
+                                          <HBox spacing="3.0">
+                                             <children>
+                                                <TextField fx:id="copyrightTextField" HBox.hgrow="ALWAYS" />
+                                                <Button fx:id="copyrightDefaultButton" mnemonicParsing="false">
+                                                   <graphic>
+                                                      <FontIcon iconLiteral="fa-thumb-tack" />
+                                                   </graphic>
+                                                </Button>
+                                             </children>
+                                          </HBox>
+                                       </children>
+                                    </VBox>
+                                    <VBox>
+                                       <children>
                                           <Label prefHeight="17.0" text="%browserMetadata.recordDate" />
                                           <TextField fx:id="recordDateField" disable="true" editable="false" prefWidth="50.0" />
                                        </children>

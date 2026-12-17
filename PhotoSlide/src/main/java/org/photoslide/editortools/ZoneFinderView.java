@@ -152,7 +152,7 @@ public final class ZoneFinderView {
             }
         }
         hint.setText(zoneTool == null ? I18n.t("zoneFinder.hintEdited")
-                : I18n.t("zoneFinder.hintTool", zoneTool.displayName()));
+                : I18n.t("zoneFinder.hintTool", zoneTool.title()));
         Job job = new Job(preview.getSource(), filters, file.getGeometry());
         if (queued.compareAndSet(false, true)) {
             executor.submit(() -> {

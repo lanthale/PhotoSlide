@@ -185,6 +185,8 @@ public class EditorMediaViewController implements Initializable {
     public void injectEditorToolsController(EditorToolsController c) {
         this.editorToolsController = c;
         c.setPreview(preview);
+        regionOverlay.setOnToolRegionEdited(c::toolRegionEdited);
+        selectionTools.setApply(c::toolAreaEdited);
         c.setDropperHost(new ToolStackView.DropperHost() {
             @Override
             public void requestPoint(Consumer<Contour.Point> onPoint) {
@@ -225,6 +227,8 @@ public class EditorMediaViewController implements Initializable {
 
             @Override
             public void showRegion(AbstractImageFilter tool) {
+                // the shown tool is the active one: the selection tools draw into it
+                selectionTools.setTarget(tool);
                 regionOverlay.show(tool);
             }
 

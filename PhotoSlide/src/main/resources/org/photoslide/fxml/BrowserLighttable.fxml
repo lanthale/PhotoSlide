@@ -153,6 +153,17 @@
                               <Tooltip text="%browserLighttable.pasteToolsTip" />
                            </tooltip>
                         </Button>
+                        <MenuButton id="toolbutton" fx:id="applyStyleButton" contentDisplay="TOP" mnemonicParsing="false" text="%browserLighttable.applyStyle">
+                           <font>
+                              <Font size="11.0" />
+                           </font>
+                           <graphic>
+                              <FontIcon iconLiteral="fa-paint-brush" iconSize="17" />
+                           </graphic>
+                           <tooltip>
+                              <Tooltip text="%browserLighttable.applyStyleTip" />
+                           </tooltip>
+                        </MenuButton>
                         <Pane prefHeight="30.0" prefWidth="80.0" />
                         <Button id="toolbutton" fx:id="stackButton" contentDisplay="TOP" mnemonicParsing="false" onAction="#stackButtonAction" text="%browserLighttable.stack">
                            <font>

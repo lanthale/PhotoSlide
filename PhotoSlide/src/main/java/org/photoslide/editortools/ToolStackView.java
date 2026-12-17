@@ -93,6 +93,13 @@ public final class ToolStackView {
     private final DropperHost dropperHost;
     private MediaFile file;
     private AbstractImageFilter justAdded;
+    /**
+     * The active tool (LightZone's selected control): its area is shown on
+     * the image and the selection tools draw into it; null = none.
+     */
+    private AbstractImageFilter activeTool;
+    /** title of each tool pane, to mark the active tool without a rebuild */
+    private final java.util.Map<AbstractImageFilter, Label> titles = new java.util.IdentityHashMap<>();
     /** The tools the panes show, in their order. */
     private List<AbstractImageFilter> shown = List.of();
     /** The open tool panes (by instance); cleared when another photo is shown. */
@@ -124,10 +131,10 @@ public final class ToolStackView {
     /** Shows the tools of the file (null = none). */
     public void setFile(MediaFile f) {
         dropperHost.cancelPick();
-        dropperHost.showRegion(null);
         if (f != file) {
             expanded.clear();
         }
+        activate(null);
         file = f;
         addButton.setDisable(f == null);
         rebuild();
@@ -167,10 +174,13 @@ public final class ToolStackView {
         }
         List<AbstractImageFilter> list = tools();
         AbstractImageFilter f = tool.create();
-        if (!(f instanceof CloneFilter)) {
-            // the new tool acts on the current selection (nothing selected = whole image)
-            f.setRegion(dropperHost.selectedRegion());
-            f.setColorSelection(dropperHost.selectedColors());
+        if (f.regionIsMask()) {
+            // the new tool acts where the active tool acts; without one on a
+            // selection drawn before (nothing = whole image)
+            AbstractImageFilter from = activeTool != null && activeTool.regionIsMask() && list.contains(activeTool)
+                    ? activeTool : null;
+            f.setRegion(from != null ? from.getRegion() : dropperHost.selectedRegion());
+            f.setColorSelection(from != null ? from.getColorSelection() : dropperHost.selectedColors());
         }
         file.getFilterList().add(f);
         list.add(f);
@@ -178,6 +188,7 @@ public final class ToolStackView {
         justAdded = f;                      // e.g. the lens profile is searched only for a new tool
         structureChanged(list);
         justAdded = null;
+        activate(f);                        // new tool: the selection tools draw into it
     }
 
     /**
@@ -205,6 +216,10 @@ public final class ToolStackView {
 
     private void rebuild() {
         box.getChildren().clear();
+        titles.clear();
+        if (activeTool != null && !tools().contains(activeTool)) {
+            activate(null);                 // the active tool was removed
+        }
         List<AbstractImageFilter> list = tools();
         shown = list;
         for (AbstractImageFilter f : list) {
@@ -251,7 +266,44 @@ public final class ToolStackView {
             f.setActive(active.isSelected());
             changed();
         });
-        Label title = new Label(f.displayName());
+        Label title = new Label(f.title());
+        titles.put(f, title);
+        markActive(f, title);
+        // double click on the name: own name (LightZone's title editor)
+        title.setOnMouseClicked(e -> {
+            if (e.getClickCount() == 2 && !f.isLocked()) {
+                e.consume();
+                rename(f);
+            }
+        });
+        HBox marks = new HBox(3);
+        marks.setAlignment(Pos.CENTER_LEFT);
+        StringBuilder tip = new StringBuilder();
+        if (f.getLabel() != null) {
+            tip.append(f.displayName());
+        }
+        // marker: the tool acts on its own area (LightZone's region indicator)
+        Region area = f.getRegion();
+        ColorSelection cs = f.getColorSelection();
+        if (f.regionIsMask() && (!area.isEmpty() || cs.isActive())) {
+            FontIcon mark = new FontIcon(cs.isActive() && area.isEmpty() ? "fa-tint" : "fa-object-group");
+            mark.setIconColor(Color.web("#ff9f43"));
+            marks.getChildren().add(mark);
+            tip.append(tip.length() > 0 ? "\n" : "").append(areaText(f));
+        }
+        if (f.isLocked()) {
+            FontIcon lock = new FontIcon("fa-lock");
+            lock.setIconColor(Color.web("#bbbbbb"));
+            marks.getChildren().add(lock);
+            tip.append(tip.length() > 0 ? "\n" : "").append(I18n.t("tools.lockedTip"));
+        }
+        if (!marks.getChildren().isEmpty()) {
+            title.setGraphic(marks);
+            title.setContentDisplay(javafx.scene.control.ContentDisplay.RIGHT);
+        }
+        if (tip.length() > 0) {
+            title.setTooltip(new Tooltip(tip.toString()));
+        }
         javafx.scene.layout.Region spacer = new javafx.scene.layout.Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
         int index = list.indexOf(f);
@@ -281,13 +333,21 @@ public final class ToolStackView {
             list.remove(f);
             structureChanged(list);
         });
-        HBox header = new HBox(4, active, title, spacer, up, down, reset, delete);
+        // a locked tool keeps its settings, area, place and on/off state
+        boolean locked = f.isLocked();
+        content.setDisable(locked);
+        active.setDisable(locked);
+        up.setDisable(up.isDisable() || locked);
+        down.setDisable(down.isDisable() || locked);
+        reset.setDisable(locked);
+        delete.setDisable(locked);
+        HBox header = new HBox(4, active, title, spacer, toolMenu(f), up, down, reset, delete);
         header.setAlignment(Pos.CENTER_LEFT);
         header.minWidthProperty().bind(box.widthProperty().subtract(40));
 
         TitledPane pane = new TitledPane();
         pane.setGraphic(header);
-        pane.setOnMouseClicked(e -> dropperHost.showRegion(f));
+        pane.setOnMouseClicked(e -> activate(f));
         pane.setContent(content);
         pane.setAnimated(false);
         // closed when a photo is opened; a tool the user opened (or just added) stays open
@@ -295,6 +355,7 @@ public final class ToolStackView {
         pane.expandedProperty().addListener((o, was, open) -> {
             if (open) {
                 expanded.add(f);
+                activate(f);
             } else {
                 expanded.remove(f);
             }
@@ -313,30 +374,14 @@ public final class ToolStackView {
     private Node areaControls(AbstractImageFilter f) {
         Region region = f.getRegion();
         ColorSelection cs = f.getColorSelection();
-        StringBuilder text = new StringBuilder(I18n.t("tools.actsOn"));
-        if (region.isEmpty() && !cs.isActive()) {
-            text.append(I18n.t("tools.wholeImageLower"));
-        } else {
-            if (!region.isEmpty()) {
-                text.append(region.contours().size()).append(I18n.t("tools.areas"));
-            }
-            if (cs.isActive()) {
-                text.append(region.isEmpty() ? "" : " + ").append(I18n.t("tools.color"));
-            }
-            if (region.inverted() || cs.inverted()) {
-                text.append(I18n.t("tools.inverted"));
-            }
-        }
-        Label label = new Label(text.toString());
+        Label label = new Label(areaText(f));
+        label.setWrapText(true);
         label.setTextFill(Color.web("#9f9f9f"));
-        label.setOnMouseClicked(e -> dropperHost.showRegion(f));
-        Button use = new Button(I18n.t("tools.useSelection"), new FontIcon("fa-crop"));
-        use.setTooltip(new Tooltip(I18n.t("tools.useSelectionTip")));
-        use.setOnAction(e -> {
-            f.setRegion(dropperHost.selectedRegion());
-            f.setColorSelection(dropperHost.selectedColors());
-            regionChanged(f);
-        });
+        label.setOnMouseClicked(e -> activate(f));
+        Label how = new Label(I18n.t("tools.areaHow"));
+        how.setWrapText(true);
+        how.setFont(javafx.scene.text.Font.font(11));
+        how.setTextFill(Color.web("#808080"));
         Button whole = new Button(I18n.t("tools.wholeImage"), new FontIcon("fa-expand"));
         whole.setDisable(region.isEmpty() && !cs.isActive());
         whole.setOnAction(e -> {
@@ -344,7 +389,8 @@ public final class ToolStackView {
             f.setColorSelection(ColorSelection.NONE);
             regionChanged(f);
         });
-        VBox box = new VBox(4, label, new HBox(4, use, whole));
+        whole.setTooltip(new Tooltip(I18n.t("tools.wholeImageTip")));
+        VBox box = new VBox(4, label, how, whole);
         box.setPadding(new Insets(4, 0, 0, 0));
         return box;
     }
@@ -357,7 +403,7 @@ public final class ToolStackView {
         add.setTooltip(new Tooltip(spot ? I18n.t("tools.addSpotTip")
                 : I18n.t("tools.addCloneTip")));
         add.setOnAction(e -> {
-            dropperHost.showRegion(f);
+            activate(f);
             if (spot) {
                 dropperHost.requestCircle(((SpotFilter) f).spotRadius(), (p, r) -> {
                     Contour c = Contour.circle(p.x(), p.y(), r, (float) (r * 0.6));
@@ -382,7 +428,7 @@ public final class ToolStackView {
         source.setTooltip(new Tooltip(I18n.t("tools.moveSourceTip")));
         source.setDisable(region.isEmpty());
         source.setOnAction(e -> {
-            dropperHost.showRegion(f);
+            activate(f);
             dropperHost.requestPoint(src -> setLastSource(f, src));
         });
         Button undo = new Button(I18n.t("tools.removeLast"), new FontIcon("fa-undo"));
@@ -433,10 +479,115 @@ public final class ToolStackView {
         return new VBox(0, new Label(I18n.t("tools.softEdge")), new HBox(4, feather, v));
     }
 
+    /** The area of a tool was edited on the image (outline moved, points changed). */
+    public void applyRegion(AbstractImageFilter f, Region r) {
+        f.setRegion(r);
+        regionChanged(f);
+    }
+
     private void regionChanged(AbstractImageFilter f) {
         rebuild();
         changed();
+        activate(f);
+    }
+
+    // ------------------------------------------------------------------
+    // tool menu (LightZone's tool title menu): name, presets, lock
+    // ------------------------------------------------------------------
+    private MenuButton toolMenu(AbstractImageFilter f) {
+        MenuButton menu = new MenuButton(null, new FontIcon("fa-ellipsis-v"));
+        menu.setId("toolbutton");
+        menu.setTooltip(new Tooltip(I18n.t("tools.menuTip")));
+        menu.setFocusTraversable(false);
+        menu.getStyleClass().add("tool-menu");
+        boolean locked = f.isLocked();
+        MenuItem rename = new MenuItem(I18n.t("tools.rename"), new FontIcon("fa-pencil"));
+        rename.setDisable(locked);
+        rename.setOnAction(e -> rename(f));
+        MenuItem remember = new MenuItem(I18n.t("tools.rememberPreset"), new FontIcon("fa-bookmark-o"));
+        remember.setOnAction(e -> ToolPresets.remember(f));
+        MenuItem apply = new MenuItem(I18n.t("tools.applyPreset"), new FontIcon("fa-bookmark"));
+        apply.setDisable(locked || !ToolPresets.has(f));
+        apply.setOnAction(e -> {
+            if (ToolPresets.apply(f)) {
+                rebuild();
+                changed();
+            }
+        });
+        MenuItem lock = new MenuItem(I18n.t(locked ? "tools.unlock" : "tools.lock"),
+                new FontIcon(locked ? "fa-unlock" : "fa-lock"));
+        lock.setOnAction(e -> {
+            f.setLocked(!f.isLocked());
+            rebuild();
+            changed();
+            activate(f);                    // the selection tools follow the lock
+        });
+        menu.getItems().addAll(rename, new javafx.scene.control.SeparatorMenuItem(), remember, apply,
+                new javafx.scene.control.SeparatorMenuItem(), lock);
+        return menu;
+    }
+
+    /** Asks for an own name of the tool (empty = the tool's name). */
+    private void rename(AbstractImageFilter f) {
+        javafx.scene.control.TextInputDialog d = new javafx.scene.control.TextInputDialog(f.title());
+        ToolDialogs.style(d, box);              // same look as the other dialogs
+        d.setTitle(I18n.t("tools.rename"));
+        d.setHeaderText(I18n.t("tools.renameHeader", f.displayName()));
+        d.setContentText(I18n.t("tools.renameLabel"));
+        d.showAndWait().ifPresent(name -> {
+            f.setLabel(name.equals(f.displayName()) ? null : name);
+            rebuild();
+            changed();
+        });
+    }
+
+    /** Where the tool acts, as text ("acts on: 2 areas + colour, inverted"). */
+    private static String areaText(AbstractImageFilter f) {
+        Region region = f.getRegion();
+        ColorSelection cs = f.getColorSelection();
+        StringBuilder text = new StringBuilder(I18n.t("tools.actsOn"));
+        if (region.isEmpty() && !cs.isActive()) {
+            text.append(I18n.t("tools.wholeImageLower"));
+        } else {
+            if (!region.isEmpty()) {
+                text.append(region.contours().size()).append(I18n.t("tools.areas"));
+            }
+            if (cs.isActive()) {
+                text.append(region.isEmpty() ? "" : " + ").append(I18n.t("tools.color"));
+            }
+            if (region.inverted() || cs.inverted()) {
+                text.append(I18n.t("tools.inverted"));
+            }
+        }
+        return text.toString();
+    }
+
+    /**
+     * Makes the tool the active one (null = none): its area is shown and the
+     * selection tools of the editor draw into it.
+     */
+    private void activate(AbstractImageFilter f) {
+        AbstractImageFilter was = activeTool;
+        activeTool = f;
+        if (was != null && titles.containsKey(was)) {
+            markActive(was, titles.get(was));
+        }
+        if (f != null && titles.containsKey(f)) {
+            markActive(f, titles.get(f));
+        }
         dropperHost.showRegion(f);
+    }
+
+    private void markActive(AbstractImageFilter f, Label title) {
+        boolean on = f == activeTool;
+        title.setStyle(on ? "-fx-font-weight: bold; -fx-text-fill: #ffcf87;" : "");
+    }
+
+    /** The area of a tool set from the selection tools of the editor. */
+    public void applyArea(AbstractImageFilter f, Region r, ColorSelection cs) {
+        f.setRegion(r);
+        f.setColorSelection(cs);
+        regionChanged(f);
     }
 
     private static Button iconButton(String icon, String tip) {

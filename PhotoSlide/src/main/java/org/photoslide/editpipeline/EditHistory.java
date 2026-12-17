@@ -305,6 +305,6 @@ public final class EditHistory {
     }
 
     private static String displayName(ImageFilter f) {
-        return f instanceof AbstractImageFilter a ? a.displayName() : f.getName();
+        return f instanceof AbstractImageFilter a ? a.title() : f.getName();
     }
 }

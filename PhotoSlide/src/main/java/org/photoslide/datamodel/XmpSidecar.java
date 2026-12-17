@@ -298,6 +298,13 @@ public final class XmpSidecar {
         m.setPropertyInteger(XMPConst.NS_XMP, "Rating", f.getRatingProperty().get());
         putText(m, XMPConst.NS_DC, "title", f.getTitle().get());
         putText(m, XMPConst.NS_DC, "description", f.getComments().get());
+        putText(m, XMPConst.NS_DC, "rights", f.copyrightProperty().get());
+        m.deleteProperty(XMPConst.NS_DC, "creator");
+        String creator = f.creatorProperty().get();
+        if (creator != null && !creator.isBlank()) {
+            m.appendArrayItem(XMPConst.NS_DC, "creator",
+                    new PropertyOptions().setArray(true).setArrayOrdered(true), creator.trim(), null);
+        }
 
         m.deleteProperty(XMPConst.NS_DC, "subject");
         String keywords = f.getKeywords();
@@ -382,6 +389,12 @@ public final class XmpSidecar {
             m.setStructField(NS_PHOTOSLIDE, item, NS_PHOTOSLIDE, "Opacity", Float.toString(filter.getOpacity()));
             m.setStructField(NS_PHOTOSLIDE, item, NS_PHOTOSLIDE, "BlendMode", filter.getBlendMode().name());
             if (filter instanceof AbstractImageFilter af) {
+                if (af.getLabel() != null) {
+                    m.setStructField(NS_PHOTOSLIDE, item, NS_PHOTOSLIDE, "Label", af.getLabel());
+                }
+                if (af.isLocked()) {
+                    m.setStructField(NS_PHOTOSLIDE, item, NS_PHOTOSLIDE, "Locked", "true");
+                }
                 if (!af.getRegion().isEmpty()) {
                     m.setStructField(NS_PHOTOSLIDE, item, NS_PHOTOSLIDE, "Region", MaskCodec.encode(af.getRegion()));
                 }
@@ -442,6 +455,13 @@ public final class XmpSidecar {
         String title = getText(m, XMPConst.NS_DC, "title");
         if (title != null) {
             f.titleProperty().set(title);
+        }
+        String rights = getText(m, XMPConst.NS_DC, "rights");
+        if (rights != null) {
+            f.copyrightProperty().set(rights);
+        }
+        if (m.countArrayItems(XMPConst.NS_DC, "creator") > 0) {
+            f.creatorProperty().set(m.getArrayItem(XMPConst.NS_DC, "creator", 1).getValue());
         }
         String description = getText(m, XMPConst.NS_DC, "description");
         if (description != null) {
@@ -544,6 +564,10 @@ public final class XmpSidecar {
                     field(m, item, "BlendMode"),
                     field(m, item, "Region"),
                     field(m, item, "ColorSelection"));
+            if (filter instanceof AbstractImageFilter af) {
+                af.setLabel(field(m, item, "Label"));
+                af.setLocked("true".equalsIgnoreCase(field(m, item, "Locked")));
+            }
             if (filter != null) {
                 list.add(filter);
             }

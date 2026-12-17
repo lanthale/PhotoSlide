@@ -244,6 +244,17 @@ public class EditorToolsController implements Initializable {
         sampler.sample(selectedMediaFile.getFilterListWithoutImageData(), source, p.x(), p.y());
     }
 
+    /** The selection tools of the editor set the area of the active tool. */
+    public void toolAreaEdited(org.photoslide.imageops.AbstractImageFilter tool, org.photoslide.imageops.mask.Region region,
+            org.photoslide.imageops.mask.ColorSelection colors) {
+        toolStack.applyArea(tool, region, colors);
+    }
+
+    /** The area of a tool was edited on the editor image: into the tool, render, history. */
+    public void toolRegionEdited(org.photoslide.imageops.AbstractImageFilter tool, org.photoslide.imageops.mask.Region region) {
+        toolStack.applyRegion(tool, region);
+    }
+
     /** The editor view that handles dropper clicks on the image. */
     public void setDropperHost(ToolStackView.DropperHost host) {
         this.dropperHost = host;

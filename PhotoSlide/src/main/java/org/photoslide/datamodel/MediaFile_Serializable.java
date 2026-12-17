@@ -41,6 +41,8 @@ public class MediaFile_Serializable implements Serializable {
     private boolean loadingError;
 
     private String title;
+    private String creator;
+    private String copyright;
     private String keywords;
     private String camera;
     private String comments;
@@ -127,6 +129,8 @@ public class MediaFile_Serializable implements Serializable {
         mserial.setMediaType(convertFromMediaType(m.getMediaType()));
         mserial.setVideoSupported(convertFromVideoSupportedType(m.getVideoSupported()));
         mserial.setTitle(m.getTitle().get());
+        mserial.creator = m.creatorProperty().get();
+        mserial.copyright = m.copyrightProperty().get();
         mserial.setKeywords(m.getKeywords());
         mserial.setCamera(m.getCamera().get());
         mserial.setComments(m.getComments().get());
@@ -166,6 +170,8 @@ public class MediaFile_Serializable implements Serializable {
         m.setVideoSupported(convertToVideoSupportedType(mserial.getVideoSupported()));
         m.restoreFromCache(mserial.isBookmarked(), mserial.isDeleted(), mserial.getPlace(), mserial.getFaces(),
                 mserial.getTitle(), mserial.getKeywords(), mserial.getCamera(), mserial.getComments());
+        m.creatorProperty().set(mserial.creator);
+        m.copyrightProperty().set(mserial.copyright);
         m.setRotationAngle(mserial.getRotationAngle());
         m.setRating(mserial.getRating());
         m.setGpsHeight(-1);

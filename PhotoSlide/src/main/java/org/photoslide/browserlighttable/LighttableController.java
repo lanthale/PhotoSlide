@@ -219,6 +219,8 @@ public class LighttableController implements Initializable {
     private Button copyToolsButton;
     @FXML
     private Button pasteToolsButton;
+    @FXML
+    private javafx.scene.control.MenuButton applyStyleButton;
     private Image dialogIcon;
     @FXML
     private ToggleButton showDeletedButton;
@@ -254,6 +256,9 @@ public class LighttableController implements Initializable {
         zoomSlider.setDisable(true);
         copyToolsButton.setDisable(false);
         pasteToolsButton.disableProperty().bind(org.photoslide.editpipeline.ToolClipboard.filledProperty().not());
+        // the styles are read when the menu opens (own styles may have changed)
+        applyStyleButton.getItems().add(new javafx.scene.control.MenuItem("…"));
+        applyStyleButton.setOnShowing(e -> buildStyleMenu());
         imageView.fitWidthProperty().bind(stackPane.widthProperty());
         imageView.fitHeightProperty().bind(stackPane.heightProperty());
         imageView.setVisible(false);
@@ -1435,6 +1440,44 @@ public class LighttableController implements Initializable {
                 = org.photoslide.editortools.ToolDialogs.chooseTools(copyToolsButton, I18n.t("tools.copy"), tools);
         if (!chosen.isEmpty()) {
             org.photoslide.editpipeline.ToolClipboard.copy(item, chosen);
+        }
+    }
+
+    /** Menu of the styles by category (LightZone's "Apply Style" in the browser). */
+    private void buildStyleMenu() {
+        applyStyleButton.getItems().clear();
+        for (java.util.Map.Entry<String, java.util.List<org.photoslide.imageops.Styles.Style>> e
+                : org.photoslide.imageops.Styles.byCategory().entrySet()) {
+            javafx.scene.control.Menu category = new javafx.scene.control.Menu(e.getKey());
+            for (org.photoslide.imageops.Styles.Style style : e.getValue()) {
+                javafx.scene.control.MenuItem item = new javafx.scene.control.MenuItem(style.name());
+                item.setOnAction(a -> applyStyleToSelection(style));
+                category.getItems().add(item);
+            }
+            applyStyleButton.getItems().add(category);
+        }
+    }
+
+    /** Adds the tools of the style to the marked photos (or the selected one). */
+    private void applyStyleToSelection(org.photoslide.imageops.Styles.Style style) {
+        if (factory == null) {
+            return;
+        }
+        java.util.List<MediaFile> targets = new java.util.ArrayList<>(factory.getSelectionModel().getSelection());
+        if (targets.isEmpty() && factory.getSelectedMediaItem() != null) {
+            targets.add(factory.getSelectedMediaItem());
+        }
+        targets.removeIf(m -> m.getMediaType() != MediaFile.MediaTypes.IMAGE || m.getLoadingError());
+        if (targets.isEmpty()) {
+            org.photoslide.editortools.ToolDialogs.inform(applyStyleButton, I18n.t("browserLighttable.applyStyleNone"));
+            return;
+        }
+        if (targets.size() > 1 && !org.photoslide.editortools.ToolDialogs.confirm(applyStyleButton,
+                I18n.t("browserLighttable.applyStyleConfirm", style.name(), targets.size()))) {
+            return;
+        }
+        for (MediaFile m : targets) {
+            org.photoslide.imageops.Styles.apply(m, style);
         }
     }
 

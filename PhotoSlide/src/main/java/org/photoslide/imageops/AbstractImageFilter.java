@@ -26,6 +26,10 @@ public abstract class AbstractImageFilter implements ImageFilter {
     private BlendMode blendMode;
     private Region region = Region.EMPTY;
     private ColorSelection colorSelection = ColorSelection.NONE;
+    /** own name given by the user (LightZone's title editor), null = the tool's name */
+    private String label;
+    /** locked (LightZone): settings, area, order cannot be changed */
+    private boolean locked;
 
     /**
      * @param name stable name, equal to the simple class name (used to find
@@ -67,7 +71,7 @@ public abstract class AbstractImageFilter implements ImageFilter {
      * true (default): the region limits where the tool acts. Tools that use
      * the region themselves (clone, spot) return false.
      */
-    protected boolean regionIsMask() {
+    public boolean regionIsMask() {
         return true;
     }
 
@@ -103,6 +107,28 @@ public abstract class AbstractImageFilter implements ImageFilter {
             };
         }
         return BlendedFilter16.wrap(createFilter16(ctx), blendMode, opacity, mask);
+    }
+
+    /** Name shown for this tool: the user's own name or the name of the tool. */
+    public String title() {
+        return label == null || label.isBlank() ? displayName() : label;
+    }
+
+    /** The user's own name, null = none. */
+    public String getLabel() {
+        return label;
+    }
+
+    public void setLabel(String label) {
+        this.label = label == null || label.isBlank() ? null : label.strip();
+    }
+
+    public boolean isLocked() {
+        return locked;
+    }
+
+    public void setLocked(boolean locked) {
+        this.locked = locked;
     }
 
     /** Area the tool acts on (empty = whole image). */
@@ -230,7 +256,8 @@ public abstract class AbstractImageFilter implements ImageFilter {
 
     @Override
     public int hashCode() {
-        return Objects.hash(name, position, Arrays.hashCode(values), active, opacity, blendMode, region, colorSelection);
+        return Objects.hash(name, position, Arrays.hashCode(values), active, opacity, blendMode, region, colorSelection,
+                label, locked);
     }
 
     @Override
@@ -245,7 +272,8 @@ public abstract class AbstractImageFilter implements ImageFilter {
         return position == o.position && active == o.active
                 && Float.floatToIntBits(opacity) == Float.floatToIntBits(o.opacity)
                 && blendMode == o.blendMode && name.equals(o.name) && Arrays.equals(values, o.values)
-                && region.equals(o.region) && colorSelection.equals(o.colorSelection);
+                && region.equals(o.region) && colorSelection.equals(o.colorSelection)
+                && Objects.equals(label, o.label) && locked == o.locked;
     }
 
     @Override

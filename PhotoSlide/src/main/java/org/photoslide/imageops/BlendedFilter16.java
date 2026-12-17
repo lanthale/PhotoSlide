@@ -5,6 +5,7 @@ import org.photoslide.datamodel.Filter16;
 import org.photoslide.datamodel.FilterChain16;
 import org.photoslide.datamodel.Image16;
 import org.photoslide.datamodel.WholeImageFilter16;
+import org.photoslide.imageops.simd.Simd;
 
 /**
  * Applies a tool as a layer: front = tool(back), then
@@ -65,6 +66,24 @@ public final class BlendedFilter16 implements WholeImageFilter16 {
         final short[] b = back.data();
         final int w = back.width();
         final float op = opacity;
+        if (Simd.canBlend(mode)) {
+            final int n = w * Image16.CHANNELS;
+            IntStream.range(0, back.height()).parallel().forEach(y -> {
+                float[] op3 = null;
+                if (mask != null) {
+                    // weight per value (3 per pixel), as the kernel works on interleaved values
+                    op3 = new float[n];
+                    for (int x = 0, i = 0, m = y * w; x < w; x++, m++) {
+                        float v = op * mask[m];
+                        op3[i++] = v;
+                        op3[i++] = v;
+                        op3[i++] = v;
+                    }
+                }
+                Simd.blend(mode, f, b, y * n, n, op3, op);
+            });
+            return front;
+        }
         IntStream.range(0, back.height()).parallel().forEach(y -> {
             // the constant mode lets the JIT inline blend() into a loop per mode
             switch (mode) {

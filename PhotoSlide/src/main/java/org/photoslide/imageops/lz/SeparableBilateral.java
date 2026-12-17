@@ -1,6 +1,7 @@
 package org.photoslide.imageops.lz;
 
 import java.util.stream.IntStream;
+import org.photoslide.imageops.simd.Simd;
 
 /**
  * Separable (row then column) bilateral filter on float planes, for one
@@ -46,15 +47,19 @@ public final class SeparableBilateral {
             range[i] = (float) Math.exp(-ar * d2Max * i / RANGE_TABLE);
         }
         final float toIndex = RANGE_TABLE / d2Max;
-        pass(a, b, w, h, wr, spatial, range, toIndex, true);
-        pass(a, b, w, h, wr, spatial, range, toIndex, false);
+        // range[i] = e^(rangeScale * i), for the SIMD kernel that computes the entries
+        final float rangeScale = (float) (-ar * d2Max / RANGE_TABLE);
+        pass(a, b, w, h, wr, spatial, range, toIndex, rangeScale, true);
+        pass(a, b, w, h, wr, spatial, range, toIndex, rangeScale, false);
     }
 
     private static void pass(float[] a, float[] b, int w, int h, int wr, float[] spatial, float[] range,
-            float toIndex, boolean rows) {
+            float toIndex, float rangeScale, boolean rows) {
         final int lines = rows ? h : w;
         final int len = rows ? w : h;
         final int step = rows ? 1 : w;
+        // the SIMD kernel does the inner positions, whose taps need no clamping
+        final boolean simd = Simd.ENABLED && len > 2 * wr;
         IntStream.range(0, lines).parallel().forEach(line -> {
             final int start = rows ? line * w : line;
             final float[] la = new float[len];
@@ -65,37 +70,57 @@ public final class SeparableBilateral {
                     lb[k] = b[start + k * step];
                 }
             }
-            for (int k = 0; k < len; k++) {
-                float a0 = la[k];
-                float b0 = lb == null ? 0 : lb[k];
-                float numA = 0, numB = 0, den = 0;
-                for (int j = -wr; j <= wr; j++) {
-                    int kk = k + j;
-                    kk = kk < 0 ? 0 : (kk >= len ? len - 1 : kk);
-                    float da = la[kk] - a0;
-                    float d2 = da * da;
-                    if (lb != null) {
-                        float db = lb[kk] - b0;
-                        d2 += db * db;
-                    }
-                    int ri = (int) (d2 * toIndex);
-                    if (ri >= range.length) {
-                        continue;
-                    }
-                    float f = spatial[j + wr] * range[ri];
-                    numA += f * la[kk];
-                    if (lb != null) {
-                        numB += f * lb[kk];
-                    }
-                    den += f;
-                }
-                if (den > 0) {
-                    a[start + k * step] = numA / den;
-                    if (lb != null) {
-                        b[start + k * step] = numB / den;
-                    }
+            if (!simd) {
+                line(a, b, la, lb, len, start, step, wr, spatial, range, toIndex, 0, len);
+                return;
+            }
+            line(a, b, la, lb, len, start, step, wr, spatial, range, toIndex, 0, wr);
+            line(a, b, la, lb, len, start, step, wr, spatial, range, toIndex, len - wr, len);
+            final float[] oa = new float[len];
+            final float[] ob = lb == null ? null : new float[len];
+            Simd.bilateral(la, lb, wr, len - wr, spatial, toIndex, rangeScale, range.length, oa, ob);
+            for (int k = wr; k < len - wr; k++) {
+                a[start + k * step] = oa[k];
+                if (ob != null) {
+                    b[start + k * step] = ob[k];
                 }
             }
         });
+    }
+
+    /** Positions k0..k1 - 1 of one line (copied to la, lb), edge values repeated. */
+    private static void line(float[] a, float[] b, float[] la, float[] lb, int len, int start, int step, int wr,
+            float[] spatial, float[] range, float toIndex, int k0, int k1) {
+        for (int k = k0; k < k1; k++) {
+            float a0 = la[k];
+            float b0 = lb == null ? 0 : lb[k];
+            float numA = 0, numB = 0, den = 0;
+            for (int j = -wr; j <= wr; j++) {
+                int kk = k + j;
+                kk = kk < 0 ? 0 : (kk >= len ? len - 1 : kk);
+                float da = la[kk] - a0;
+                float d2 = da * da;
+                if (lb != null) {
+                    float db = lb[kk] - b0;
+                    d2 += db * db;
+                }
+                int ri = (int) (d2 * toIndex);
+                if (ri >= range.length) {
+                    continue;
+                }
+                float f = spatial[j + wr] * range[ri];
+                numA += f * la[kk];
+                if (lb != null) {
+                    numB += f * lb[kk];
+                }
+                den += f;
+            }
+            if (den > 0) {
+                a[start + k * step] = numA / den;
+                if (lb != null) {
+                    b[start + k * step] = numB / den;
+                }
+            }
+        }
     }
 }

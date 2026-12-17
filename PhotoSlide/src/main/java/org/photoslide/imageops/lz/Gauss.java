@@ -1,6 +1,7 @@
 package org.photoslide.imageops.lz;
 
 import java.util.stream.IntStream;
+import org.photoslide.imageops.simd.Simd;
 
 /**
  * Separable Gaussian blur on float planes, as in LightZone: the kernel has
@@ -54,22 +55,47 @@ public final class Gauss {
 
     private static void horizontal(float[] in, float[] out, int w, int h, float[] k) {
         final int r = k.length / 2;
+        // the SIMD kernel does the inner pixels, whose taps need no clamping
+        final boolean simd = Simd.ENABLED && w > 2 * r;
         IntStream.range(0, h).parallel().forEach(y -> {
             int row = y * w;
-            for (int x = 0; x < w; x++) {
-                float s = 0;
-                for (int i = -r; i <= r; i++) {
-                    int xx = x + i;
-                    xx = xx < 0 ? 0 : (xx >= w ? w - 1 : xx);
-                    s += k[i + r] * in[row + xx];
-                }
-                out[row + x] = s;
+            if (simd) {
+                horizontal(in, out, w, k, r, row, 0, r);
+                Simd.convolve(in, row, k, out, row + r, w - 2 * r);
+                horizontal(in, out, w, k, r, row, w - r, w);
+            } else {
+                horizontal(in, out, w, k, r, row, 0, w);
             }
         });
     }
 
+    /** Pixels x0..x1 - 1 of one row, edge pixels repeated. */
+    private static void horizontal(float[] in, float[] out, int w, float[] k, int r, int row, int x0, int x1) {
+        for (int x = x0; x < x1; x++) {
+            float s = 0;
+            for (int i = -r; i <= r; i++) {
+                int xx = x + i;
+                xx = xx < 0 ? 0 : (xx >= w ? w - 1 : xx);
+                s += k[i + r] * in[row + xx];
+            }
+            out[row + x] = s;
+        }
+    }
+
     private static void vertical(float[] in, float[] out, int w, int h, float[] k) {
         final int r = k.length / 2;
+        if (Simd.ENABLED) {
+            // all taps of one vector of pixels at once: out is written once instead of once per tap
+            IntStream.range(0, h).parallel().forEach(y -> {
+                int[] rows = new int[k.length];
+                for (int i = -r; i <= r; i++) {
+                    int yy = y + i;
+                    rows[i + r] = (yy < 0 ? 0 : (yy >= h ? h - 1 : yy)) * w;
+                }
+                Simd.convolveRows(in, rows, k, out, y * w, w);
+            });
+            return;
+        }
         IntStream.range(0, h).parallel().forEach(y -> {
             int row = y * w;
             for (int x = 0; x < w; x++) {

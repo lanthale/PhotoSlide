@@ -9,6 +9,7 @@ import org.photoslide.datamodel.Image16;
 import org.photoslide.datamodel.RenderContext;
 import org.photoslide.imageops.AbstractImageFilter;
 import org.photoslide.imageops.ParamSpec;
+import org.photoslide.imageops.simd.Simd;
 
 /**
  * Hi pass sharpening: a small Laplacian of Gaussian kernel (5 x 5) that
@@ -73,25 +74,42 @@ public class HiPassFilter extends AbstractImageFilter {
                 final short[] s = src.data();
                 final short[] d = dst.data();
                 final int r = SIZE / 2;
+                // the SIMD kernel does the inner pixels, whose taps need no clamping
+                final boolean simd = Simd.ENABLED && w > 2 * r;
+                final int[] rows = new int[SIZE];
                 for (int y = yStart; y < yEnd; y++) {
-                    for (int x = 0; x < w; x++) {
-                        float a = 0, b = 0, c = 0;
-                        for (int j = -r, n = 0; j <= r; j++) {
-                            int yy = Math.max(0, Math.min(h - 1, y + j));
-                            for (int i = -r; i <= r; i++, n++) {
-                                int xx = Math.max(0, Math.min(w - 1, x + i));
-                                int p = (yy * w + xx) * 3;
-                                float kv = k[n];
-                                a += kv * (s[p] & 0xFFFF);
-                                b += kv * (s[p + 1] & 0xFFFF);
-                                c += kv * (s[p + 2] & 0xFFFF);
-                            }
+                    if (simd) {
+                        for (int j = -r; j <= r; j++) {
+                            rows[j + r] = (Math.max(0, Math.min(h - 1, y + j)) * w) * 3;
                         }
-                        int o = (y * w + x) * 3;
-                        d[o] = Planes.to16(a / 65535f);
-                        d[o + 1] = Planes.to16(b / 65535f);
-                        d[o + 2] = Planes.to16(c / 65535f);
+                        Simd.convolve16(s, rows, k, SIZE, d, (y * w + r) * 3, (w - 2 * r) * 3);
+                        row(s, d, k, w, h, r, y, 0, r);
+                        row(s, d, k, w, h, r, y, w - r, w);
+                    } else {
+                        row(s, d, k, w, h, r, y, 0, w);
                     }
+                }
+            }
+
+            /** Pixels x0..x1 - 1 of row y, edge pixels repeated. */
+            private void row(short[] s, short[] d, float[] k, int w, int h, int r, int y, int x0, int x1) {
+                for (int x = x0; x < x1; x++) {
+                    float a = 0, b = 0, c = 0;
+                    for (int j = -r, n = 0; j <= r; j++) {
+                        int yy = Math.max(0, Math.min(h - 1, y + j));
+                        for (int i = -r; i <= r; i++, n++) {
+                            int xx = Math.max(0, Math.min(w - 1, x + i));
+                            int p = (yy * w + xx) * 3;
+                            float kv = k[n];
+                            a += kv * (s[p] & 0xFFFF);
+                            b += kv * (s[p + 1] & 0xFFFF);
+                            c += kv * (s[p + 2] & 0xFFFF);
+                        }
+                    }
+                    int o = (y * w + x) * 3;
+                    d[o] = Planes.to16(a / 65535f);
+                    d[o + 1] = Planes.to16(b / 65535f);
+                    d[o + 2] = Planes.to16(c / 65535f);
                 }
             }
 

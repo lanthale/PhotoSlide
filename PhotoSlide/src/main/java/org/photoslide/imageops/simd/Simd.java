@@ -1,13 +1,16 @@
 package org.photoslide.imageops.simd;
 
 import java.util.logging.Level;
+import org.photoslide.imageops.BlendMode;
 import java.util.logging.Logger;
 
 /**
  * Per element math on float rows with the SIMD units of the CPU (Vector API,
  * module jdk.incubator.vector). pow and exp in float vectors are several
  * times faster than Math.pow / Math.exp in double, with an error below one
- * 16 bit step.
+ * 16 bit step. The convolutions (Gaussian blur, hi pass) give the same
+ * floats as the scalar loops (same order of additions, no fused
+ * multiply-add); blending differs by at most one 16 bit step.
  *
  * Only enabled if the module is in the boot layer (java --add-modules
  * jdk.incubator.vector) and a short measurement shows that it is faster on
@@ -30,6 +33,40 @@ public final class Simd {
 
         /** out[i] = e^a[i] */
         void exp(float[] a, float[] out, int n);
+
+        /** out[outOff + x] = sum over t of k[t] * in[inOff + x + t], for x in [0, n) */
+        void convolve(float[] in, int inOff, float[] k, float[] out, int outOff, int n);
+
+        /** out[outOff + x] = sum over t of k[t] * in[rowOff[t] + x], for x in [0, n) */
+        void convolveRows(float[] in, int[] rowOff, float[] k, float[] out, int outOff, int n);
+
+        /**
+         * 2D convolution of interleaved 16 bit RGB, size x size taps:
+         * d[dOff + j] = to16(sum over (ty, tx) of k[ty * size + tx]
+         * * u16(s[rowOff[ty] + j + 3 * tx]) / 65535), for j in [0, n).
+         */
+        void convolve16(short[] s, int[] rowOff, float[] k, int size, short[] d, int dOff, int n);
+
+        /**
+         * f[i] = round16(b + op * (mode(f, b) - b)) on values 0..1, for i in
+         * [off, off + n); op = op3[i - off] or opacity if op3 is null; where
+         * op <= 0 f[i] = b[i]. Only for modes where canBlend is true.
+         */
+        void blend(BlendMode mode, short[] f, short[] b, int off, int n, float[] op3, float opacity);
+
+        /** @return true if blend supports the mode */
+        boolean canBlend(BlendMode mode);
+
+        /**
+         * One line of SeparableBilateral for the positions k in [from, to),
+         * whose taps k - r .. k + r (r = spatial.length / 2) lie in the line:
+         * weights spatial[j] * e^(rangeScale * (int) (d2 * toIndex)), 0 where
+         * d2 * toIndex >= limit; d2 is the squared distance of la (and lb)
+         * to the centre. Writes the weighted means to outA (and outB), or
+         * the centre value where all weights are 0. lb and outB may be null.
+         */
+        void bilateral(float[] la, float[] lb, int from, int to, float[] spatial, float toIndex,
+                float rangeScale, int limit, float[] outA, float[] outB);
     }
 
     private static final Kernels KERNELS = load();
@@ -50,6 +87,37 @@ public final class Simd {
 
     public static void exp(float[] a, float[] out, int n) {
         KERNELS.exp(a, out, n);
+    }
+
+    /** See {@link Kernels#convolve}; same result as the scalar loop. */
+    public static void convolve(float[] in, int inOff, float[] k, float[] out, int outOff, int n) {
+        KERNELS.convolve(in, inOff, k, out, outOff, n);
+    }
+
+    /** See {@link Kernels#convolveRows}; same result as the scalar loop. */
+    public static void convolveRows(float[] in, int[] rowOff, float[] k, float[] out, int outOff, int n) {
+        KERNELS.convolveRows(in, rowOff, k, out, outOff, n);
+    }
+
+    /** See {@link Kernels#convolve16}; same result as the scalar loop. */
+    public static void convolve16(short[] s, int[] rowOff, float[] k, int size, short[] d, int dOff, int n) {
+        KERNELS.convolve16(s, rowOff, k, size, d, dOff, n);
+    }
+
+    /** See {@link Kernels#blend}; at most one 16 bit step from the scalar loop. */
+    public static void blend(BlendMode mode, short[] f, short[] b, int off, int n, float[] op3, float opacity) {
+        KERNELS.blend(mode, f, b, off, n, op3, opacity);
+    }
+
+    /** See {@link Kernels#bilateral}; at most one 16 bit step from the table of the scalar loop. */
+    public static void bilateral(float[] la, float[] lb, int from, int to, float[] spatial, float toIndex,
+            float rangeScale, int limit, float[] outA, float[] outB) {
+        KERNELS.bilateral(la, lb, from, to, spatial, toIndex, rangeScale, limit, outA, outB);
+    }
+
+    /** @return true if SIMD is enabled and blend supports the mode */
+    public static boolean canBlend(BlendMode mode) {
+        return ENABLED && KERNELS.canBlend(mode);
     }
 
     private static Kernels load() {
@@ -115,6 +183,39 @@ public final class Simd {
             for (int i = 0; i < n; i++) {
                 out[i] = (float) Math.exp(a[i]);
             }
+        }
+
+        // not measured: the filters keep their own scalar code for these
+
+        @Override
+        public void convolve(float[] in, int inOff, float[] k, float[] out, int outOff, int n) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public void convolveRows(float[] in, int[] rowOff, float[] k, float[] out, int outOff, int n) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public void convolve16(short[] s, int[] rowOff, float[] k, int size, short[] d, int dOff, int n) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public void blend(BlendMode mode, short[] f, short[] b, int off, int n, float[] op3, float opacity) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public boolean canBlend(BlendMode mode) {
+            return false;
+        }
+
+        @Override
+        public void bilateral(float[] la, float[] lb, int from, int to, float[] spatial, float toIndex,
+                float rangeScale, int limit, float[] outA, float[] outB) {
+            throw new UnsupportedOperationException();
         }
     }
 }

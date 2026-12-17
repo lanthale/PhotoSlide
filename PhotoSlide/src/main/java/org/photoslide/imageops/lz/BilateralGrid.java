@@ -1,5 +1,6 @@
 package org.photoslide.imageops.lz;
 
+import java.util.Arrays;
 import java.util.stream.IntStream;
 
 /**
@@ -36,19 +37,24 @@ public final class BilateralGrid {
         final int strideZ = sw * sh;
         float[] val = new float[sw * sh * sd];
         float[] cnt = new float[sw * sh * sd];
-        // splat (nearest grid cell)
-        for (int y = 0; y < h; y++) {
-            int gy = (int) (y / sigmaS + 0.5) + PAD_XY;
-            for (int x = 0; x < w; x++) {
-                int i = y * w + x;
-                int gx = (int) (x / sigmaS + 0.5) + PAD_XY;
-                float z = Math.max(0f, Math.min(1.2f, base[i]));
-                int gz = Math.min(sd - 1, (int) (z / sigmaR + 0.5) + PAD_Z);
-                int g = gx + gy * strideY + gz * strideZ;
-                val[g] += input[i];
-                cnt[g] += 1;
+        // splat (nearest grid cell): rows with the same grid row only touch their own
+        // cells, so bands of them run in parallel; each cell still sums in row order
+        final float[] sv = val, sc = cnt;
+        final int[] bands = bands(h, sigmaS);
+        IntStream.range(0, bands.length - 1).parallel().forEach(band -> {
+            for (int y = bands[band]; y < bands[band + 1]; y++) {
+                int gy = (int) (y / sigmaS + 0.5) + PAD_XY;
+                for (int x = 0; x < w; x++) {
+                    int i = y * w + x;
+                    int gx = (int) (x / sigmaS + 0.5) + PAD_XY;
+                    float z = Math.max(0f, Math.min(1.2f, base[i]));
+                    int gz = Math.min(sd - 1, (int) (z / sigmaR + 0.5) + PAD_Z);
+                    int g = gx + gy * strideY + gz * strideZ;
+                    sv[g] += input[i];
+                    sc[g] += 1;
+                }
             }
-        }
+        });
         // blur: per axis two passes of [1 2 1] / 4
         int[] offsets = {1, strideY, strideZ};
         float[] bufV = new float[val.length];
@@ -72,15 +78,22 @@ public final class BilateralGrid {
         }
         // slice (trilinear)
         final float[] gv = val, gc = cnt;
+        // the grid column and its weight are the same in every row
+        final int[] cx0 = new int[w];
+        final double[] ctx = new double[w];
+        for (int x = 0; x < w; x++) {
+            double fx = x / sigmaS + PAD_XY;
+            cx0[x] = Math.min((int) fx, sw - 2);
+            ctx[x] = fx - cx0[x];
+        }
         IntStream.range(0, h).parallel().forEach(y -> {
             double fy = y / sigmaS + PAD_XY;
             int y0 = Math.min((int) fy, sh - 2);
             double ty = fy - y0;
             for (int x = 0; x < w; x++) {
                 int i = y * w + x;
-                double fx = x / sigmaS + PAD_XY;
-                int x0 = Math.min((int) fx, sw - 2);
-                double tx = fx - x0;
+                int x0 = cx0[x];
+                double tx = ctx[x];
                 double fz = Math.max(0f, Math.min(1.2f, base[i])) / sigmaR + PAD_Z;
                 int z0 = Math.min((int) fz, sd - 2);
                 double tz = Math.min(1, fz - z0);
@@ -103,5 +116,21 @@ public final class BilateralGrid {
                 }
             }
         });
+    }
+
+    /** Start rows of the runs of rows with the same grid row, and h at the end. */
+    private static int[] bands(int h, double sigmaS) {
+        int[] starts = new int[h + 1];
+        int n = 0;
+        int last = -1;
+        for (int y = 0; y < h; y++) {
+            int gy = (int) (y / sigmaS + 0.5);
+            if (gy != last) {
+                starts[n++] = y;
+                last = gy;
+            }
+        }
+        starts[n++] = h;
+        return Arrays.copyOf(starts, n);
     }
 }

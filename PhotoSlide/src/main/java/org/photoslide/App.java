@@ -108,7 +108,8 @@ public class App extends Application {
             return;
         }
         try {
-            if (primaryStage != null) {
+            // a training run of the AOT cache keeps the settings of the user as they are
+            if (primaryStage != null && !AotTraining.active()) {
                 saveSettings(primaryStage, controller);
             }
         } catch (RuntimeException ex) {
@@ -239,6 +240,9 @@ public class App extends Application {
         stage.getIcons().add(iconImage);
         stage.show();
         FxStallWatchdog.start();
+        if (AotTraining.active()) {
+            AotTraining.start();
+        }
 
     }
 

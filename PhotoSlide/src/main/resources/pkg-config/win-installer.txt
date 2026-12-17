@@ -1,0 +1,12 @@
+--type msi
+--name ${app.name}
+--win-menu
+--win-per-user-install
+--win-shortcut
+--win-upgrade-uuid ${windows.upgrade.uuid}
+--vendor ${windows.vendor}
+--resource-dir ${project.resources[0].directory}\org\photoslide\img\win\pkgresource
+--dest ${project.build.directory}
+--app-version ${app.version}
+--description "${project.description}"
+--copyright "(C) ${windows.vendor}"

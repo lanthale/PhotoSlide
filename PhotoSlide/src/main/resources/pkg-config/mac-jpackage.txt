@@ -1,7 +1,7 @@
---type dmg
+--type app-image
 --name ${app.name}
 --resource-dir ${project.resources[0].directory}/org/photoslide/img/osx/pkgresource
---dest ${project.build.directory}
+--dest ${app.image.dir}
 --main-jar ${project.build.finalName}.jar
 --main-class ${mainClass}
 --input ${project.build.directory}/dependency

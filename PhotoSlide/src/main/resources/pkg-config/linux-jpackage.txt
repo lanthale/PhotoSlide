@@ -1,13 +1,13 @@
+--type app-image
 --name ${app.name}
 --icon ${project.resources[0].directory}/org/photoslide/img/linux/PhotoSlide.png
 --resource-dir ${project.resources[0].directory}/org/photoslide/img/linux/pkgresource
---dest ${project.build.directory}
+--dest ${app.image.dir}
 --main-jar ${project.build.finalName}.jar
 --main-class ${mainClass}
 --input ${project.build.directory}/dependency
 --app-version ${app.version}
 --runtime-image ${jvm.image.dir}
---linux-shortcut
 --java-options -Xms2g
 --java-options --enable-preview
 --java-options --add-modules=jdk.incubator.vector

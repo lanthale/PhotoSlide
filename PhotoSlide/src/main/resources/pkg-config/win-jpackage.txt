@@ -1,18 +1,14 @@
---type msi
+--type app-image
 --name ${app.name}
---win-menu
---win-per-user-install
---win-shortcut
---win-upgrade-uuid ${windows.upgrade.uuid}
---vendor ${windows.vendor}
 --icon ${project.resources[0].directory}\org\photoslide\img\win\PhotoSlide.ico
 --resource-dir ${project.resources[0].directory}\org\photoslide\img\win\pkgresource
---dest ${project.build.directory}
+--dest ${app.image.dir}
 --main-jar ${project.build.finalName}.jar
 --main-class ${mainClass}
 --input ${project.build.directory}\dependency
 --app-version ${app.version}
 --runtime-image ${jvm.image.dir}
+--vendor ${windows.vendor}
 --description "${project.description}"
 --copyright "(C) ${windows.vendor}"
 --java-options -Xms2g

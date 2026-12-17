@@ -1,0 +1,5 @@
+--type dmg
+--name ${app.name}
+--resource-dir ${project.resources[0].directory}/org/photoslide/img/osx/pkgresource
+--dest ${project.build.directory}
+--app-version ${app.version}

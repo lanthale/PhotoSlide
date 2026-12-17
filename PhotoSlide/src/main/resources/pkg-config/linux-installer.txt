@@ -1,0 +1,5 @@
+--name ${app.name}
+--resource-dir ${project.resources[0].directory}/org/photoslide/img/linux/pkgresource
+--dest ${project.build.directory}
+--app-version ${app.version}
+--linux-shortcut

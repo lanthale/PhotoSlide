@@ -19,6 +19,11 @@
         <!-- jlink creates the legal notices as symlinks: on a network share (SMB) they
              cannot be read and jpackage fails copying them, so the image is built locally -->
         <jvm.image.dir>${java.io.tmpdir}/photoslide-jvm-image</jvm.image.dir>
+        <!-- app image before the installer: on the local disk, codesign (macOS) refuses files with
+             the extended attributes that other volumes add -->
+        <app.image.dir>${java.io.tmpdir}/photoslide-app-image</app.image.dir>
+        <!-- true: installer without the AOT cache (no training run of the app) -->
+        <photoslide.aot.skip>false</photoslide.aot.skip>
         <jvm.modules>javafx.media,javafx.controls,javafx.fxml,javafx.graphics,javafx.base,javafx.swing,java.base,jdk.management,java.naming,java.sql,java.transaction.xa,java.xml,jdk.unsupported,java.management,java.datatransfer,java.desktop,java.security.jgss,java.xml.crypto,jdk.javadoc,java.logging,jdk.charsets,java.se,java.net.http,java.prefs,jdk.crypto.ec,jdk.crypto.cryptoki,jdk.localedata,java.compiler,jdk.net,java.instrument,java.scripting,java.rmi,jdk.incubator.vector</jvm.modules>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <maven.compiler.source>27</maven.compiler.source>
@@ -832,6 +837,7 @@
                                 </configuration>
                             </execution>
                             <execution>
+                                <!-- the app image only; AotPackage below makes the installer from it -->
                                 <id>jpackage</id>
                                 <phase>package</phase>
                                 <goals>
@@ -839,8 +845,35 @@
                                 </goals>
                                 <configuration>
                                     <toolName>jpackage</toolName>
-                                    <removeDirectories>${project.build.directory}/installer-work</removeDirectories>
+                                    <removeDirectories>${app.image.dir}</removeDirectories>
                                     <args>@${project.build.directory}/pkg-config/${platform}-jpackage.txt</args>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
+                    <plugin>
+                        <!-- trains the AOT cache with the app image (starts the app once for about
+                             30 s, see tools/AotPackage.java) and builds the installer;
+                             -Dphotoslide.aot.skip=true builds it without the cache -->
+                        <groupId>org.codehaus.mojo</groupId>
+                        <artifactId>exec-maven-plugin</artifactId>
+                        <version>3.5.0</version>
+                        <executions>
+                            <execution>
+                                <id>aot-cache-and-installer</id>
+                                <phase>package</phase>
+                                <goals>
+                                    <goal>exec</goal>
+                                </goals>
+                                <configuration>
+                                    <executable>${java.home}/bin/java</executable>
+                                    <arguments>
+                                        <argument>${project.basedir}/tools/AotPackage.java</argument>
+                                        <argument>${app.image.dir}</argument>
+                                        <argument>${app.name}</argument>
+                                        <argument>${project.build.directory}/pkg-config/${platform}-installer.txt</argument>
+                                        <argument>${photoslide.aot.skip}</argument>
+                                    </arguments>
                                 </configuration>
                             </execution>
                         </executions>

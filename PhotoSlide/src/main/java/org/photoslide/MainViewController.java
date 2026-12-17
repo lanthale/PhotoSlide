@@ -281,6 +281,24 @@ public class MainViewController implements Initializable {
     private CollectionsController collectionsPaneController;
     @FXML
     private LighttableController lighttablePaneController;
+    /** Share menu: email now; online photo print services can be added as further items. */
+    @FXML
+    private MenuButton shareButton;
+
+    @FXML
+    private MenuItem revealMenu;
+
+    /** Media file > Show in Finder / Explorer: the marked photos in their folder. */
+    @FXML
+    private void revealMenuAction(ActionEvent event) {
+        lighttablePaneController.revealMarked(shareButton);
+    }
+
+    /** Share > Email: the marked photos of the lighttable (LightZone's "Send"). */
+    @FXML
+    private void shareMailAction(ActionEvent event) {
+        lighttablePaneController.mailMarked(shareButton);
+    }
     @FXML
     private MetadataController metadataPaneController;
     private EditorMetadataController editorMetaDataPaneController;
@@ -293,6 +311,10 @@ public class MainViewController implements Initializable {
 
     @Override
     public void initialize(URL url, ResourceBundle rb) {
+        // the file manager by its name on this system
+        String osName = System.getProperty("os.name", "").toLowerCase();
+        revealMenu.setText(I18n.t(osName.contains("mac") ? "mainView.revealFinder"
+                : osName.contains("win") ? "mainView.revealExplorer" : "mainView.revealFolder"));
         executor = Executors.newSingleThreadExecutor();
         executorParallelScheduled = Executors.newSingleThreadScheduledExecutor(new ThreadFactoryBuilder().setNamePrefix("mainviewControllerParallelScheduled").build());
         executorParallel = Executors.newCachedThreadPool(new ThreadFactoryBuilder().setNamePrefix("mainviewControllerParallel").build());

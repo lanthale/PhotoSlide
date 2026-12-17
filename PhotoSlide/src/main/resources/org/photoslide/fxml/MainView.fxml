@@ -11,6 +11,7 @@
 <?import javafx.scene.control.Separator?>
 <?import javafx.scene.control.SeparatorMenuItem?>
 <?import javafx.scene.control.SplitPane?>
+<?import javafx.scene.control.Tooltip?>
 <?import javafx.scene.control.ToggleButton?>
 <?import javafx.scene.control.ToolBar?>
 <?import javafx.scene.input.KeyCodeCombination?>
@@ -180,6 +181,11 @@
                                 <FontIcon iconLiteral="fa-paste" />
                             </graphic>
                         </MenuItem>
+                        <MenuItem fx:id="revealMenu" mnemonicParsing="false" onAction="#revealMenuAction" text="%mainView.revealFolder">
+                            <graphic>
+                                <FontIcon iconLiteral="fa-folder-open-o" />
+                            </graphic>
+                        </MenuItem>
                         <SeparatorMenuItem mnemonicParsing="false" />
                   <MenuItem mnemonicParsing="false" onAction="#showMediaStackAction" text="%mainView.showMediaStack" />
                         <MenuItem fx:id="stackMenu" mnemonicParsing="false" onAction="#stackMenuAction" text="%mainView.stackMediaFiles">
@@ -263,11 +269,21 @@
                                 <FontIcon iconLiteral="ti-export" iconSize="24" />
                             </graphic>
                         </Button>
-                        <Button id="toolbutton" contentDisplay="TOP" disable="true" mnemonicParsing="false" text="%mainView.share">
+                        <MenuButton id="toolbutton" fx:id="shareButton" contentDisplay="TOP" mnemonicParsing="false" text="%mainView.share">
                             <graphic>
                                 <FontIcon iconLiteral="ti-share" iconSize="24" />
                             </graphic>
-                        </Button>
+                            <tooltip>
+                                <Tooltip text="%mainView.shareTip" />
+                            </tooltip>
+                            <items>
+                                <MenuItem mnemonicParsing="false" onAction="#shareMailAction" text="%mainView.shareMail">
+                                    <graphic>
+                                        <FontIcon iconLiteral="fa-envelope-o" />
+                                    </graphic>
+                                </MenuItem>
+                            </items>
+                        </MenuButton>
                         <Button id="toolbutton" contentDisplay="TOP" mnemonicParsing="false" onAction="#printMediaAction" text="%mainView.print">
                             <graphic>
                                 <FontIcon iconLiteral="ti-printer" iconSize="24" />

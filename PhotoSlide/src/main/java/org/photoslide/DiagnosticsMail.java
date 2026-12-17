@@ -73,13 +73,24 @@ public final class DiagnosticsMail {
      * opened without them and the folder of the logs is shown
      */
     public static boolean open(String subject, String body) {
-        List<File> files = logFiles();
+        return compose(RECIPIENT, subject, body, logFiles(), new File(Utility.getAppData()));
+    }
+
+    /**
+     * Opens a new email in the email app with the files attached (photos to
+     * send, logs); not on the JavaFX thread (starts a process).
+     *
+     * @param to recipient, empty = none (the user enters it)
+     * @param folder shown if the files cannot be attached (to attach them by hand)
+     * @return false if the files could not be attached
+     */
+    public static boolean compose(String to, String subject, String body, List<File> files, File folder) {
         String os = System.getProperty("os.name", "").toLowerCase();
         try {
-            if (os.contains("mac") && openMacMail(subject, body, files)) {
+            if (os.contains("mac") && openMacMail(to, subject, body, files)) {
                 return true;
             }
-            if (os.contains("nux") && !files.isEmpty() && run(xdgEmail(subject, body, files))) {
+            if (os.contains("nux") && !files.isEmpty() && run(xdgEmail(to, subject, body, files))) {
                 return true;
             }
         } catch (IOException ex) {
@@ -91,10 +102,10 @@ public final class DiagnosticsMail {
         // Windows and fallback: mailto knows no attachments
         try {
             if (Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.MAIL)) {
-                Desktop.getDesktop().mail(URI.create("mailto:" + RECIPIENT + "?subject=" + encode(subject) + "&body=" + encode(body)));
+                Desktop.getDesktop().mail(URI.create("mailto:" + to + "?subject=" + encode(subject) + "&body=" + encode(body)));
             }
-            if (Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.OPEN)) {
-                Desktop.getDesktop().open(new File(Utility.getAppData()));
+            if (folder != null && Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.OPEN)) {
+                Desktop.getDesktop().open(folder);
             }
         } catch (IOException | UnsupportedOperationException ex) {
             LOG.log(Level.WARNING, "Cannot open the email app", ex);
@@ -107,14 +118,14 @@ public final class DiagnosticsMail {
      * Outlook and Thunderbird get the attachments; for others false (mailto
      * without attachments).
      */
-    private static boolean openMacMail(String subject, String body, List<File> files) throws IOException, InterruptedException {
+    private static boolean openMacMail(String to, String subject, String body, List<File> files) throws IOException, InterruptedException {
         String[] app = macDefaultMailApp();
         String bundleId = app[0].toLowerCase();
         LOG.log(Level.FINE, "Default email app: {0}", app[0]);
         return switch (bundleId) {
-            case "", "com.apple.mail" -> appleScript(MAIL_SCRIPT, subject, body, files);
-            case "com.microsoft.outlook" -> appleScript(OUTLOOK_SCRIPT, subject, body, files);
-            case "org.mozilla.thunderbird", "eu.betterbird.betterbird" -> thunderbird(app[1], subject, body, files);
+            case "", "com.apple.mail" -> appleScript(MAIL_SCRIPT, to, subject, body, files);
+            case "com.microsoft.outlook" -> appleScript(OUTLOOK_SCRIPT, to, subject, body, files);
+            case "org.mozilla.thunderbird", "eu.betterbird.betterbird" -> thunderbird(app[1], to, subject, body, files);
             default -> false;
         };
     }
@@ -123,7 +134,7 @@ public final class DiagnosticsMail {
     private static String[] macDefaultMailApp() throws IOException, InterruptedException {
         Process p = new ProcessBuilder("osascript", "-l", "JavaScript", "-e",
                 "ObjC.import('AppKit');"
-                + "var u = $.NSWorkspace.sharedWorkspace.URLForApplicationToOpenURL($.NSURL.URLWithString('mailto:" + RECIPIENT + "'));"
+                + "var u = $.NSWorkspace.sharedWorkspace.URLForApplicationToOpenURL($.NSURL.URLWithString('mailto:someone@example.com'));"
                 + "if (u.isNil()) { '' } else { var b = $.NSBundle.bundleWithURL(u); b.bundleIdentifier.js + '\\n' + b.executablePath.js }")
                 .redirectErrorStream(true).start();
         String out = new String(p.getInputStream().readAllBytes(), StandardCharsets.UTF_8).trim();
@@ -134,16 +145,18 @@ public final class DiagnosticsMail {
         return new String[]{lines[0].trim(), lines.length > 1 ? lines[1].trim() : ""};
     }
 
-    /** argv: subject, body, attachments; the recipient is in the script. */
+    /** argv: recipient ("" = none), subject, body, attachments. */
     private static final String MAIL_SCRIPT = """
             on run argv
                 set atts to {}
-                repeat with i from 3 to count of argv
+                repeat with i from 4 to count of argv
                     set end of atts to (POSIX file (item i of argv)) as alias
                 end repeat
                 tell application id "com.apple.mail"
-                    set m to make new outgoing message with properties {subject:(item 1 of argv), content:(item 2 of argv) & return & return, visible:true}
-                    tell m to make new to recipient at end of to recipients with properties {address:"%s"}
+                    set m to make new outgoing message with properties {subject:(item 2 of argv), content:(item 3 of argv) & return & return, visible:true}
+                    if (item 1 of argv) is not "" then
+                        tell m to make new to recipient at end of to recipients with properties {address:(item 1 of argv)}
+                    end if
                     tell content of m
                         repeat with a in atts
                             make new attachment with properties {file name:a} at after last paragraph
@@ -152,18 +165,20 @@ public final class DiagnosticsMail {
                     activate
                 end tell
             end run
-            """.formatted(RECIPIENT);
+            """;
 
     /** Outlook (classic; the new Outlook has no AppleScript: fallback). */
     private static final String OUTLOOK_SCRIPT = """
             on run argv
                 set atts to {}
-                repeat with i from 3 to count of argv
+                repeat with i from 4 to count of argv
                     set end of atts to (POSIX file (item i of argv)) as alias
                 end repeat
                 tell application id "com.microsoft.Outlook"
-                    set m to make new outgoing message with properties {subject:(item 1 of argv), plain text content:(item 2 of argv)}
-                    make new recipient at m with properties {email address:{address:"%s"}}
+                    set m to make new outgoing message with properties {subject:(item 2 of argv), plain text content:(item 3 of argv)}
+                    if (item 1 of argv) is not "" then
+                        make new recipient at m with properties {email address:{address:(item 1 of argv)}}
+                    end if
                     repeat with a in atts
                         make new attachment at m with properties {file:a}
                     end repeat
@@ -171,11 +186,11 @@ public final class DiagnosticsMail {
                     activate
                 end tell
             end run
-            """.formatted(RECIPIENT);
+            """;
 
     /** Asks the user once for the permission to control the app (automation); denied: false. */
-    private static boolean appleScript(String script, String subject, String body, List<File> files) throws IOException, InterruptedException {
-        List<String> cmd = new ArrayList<>(List.of("osascript", "-e", script, subject, body));
+    private static boolean appleScript(String script, String to, String subject, String body, List<File> files) throws IOException, InterruptedException {
+        List<String> cmd = new ArrayList<>(List.of("osascript", "-e", script, to, subject, body));
         files.forEach(f -> cmd.add(f.getAbsolutePath()));
         return run(cmd);
     }
@@ -185,7 +200,7 @@ public final class DiagnosticsMail {
      * Thunderbird takes it over. Not waited for: if Thunderbird was not
      * running, the process is Thunderbird itself.
      */
-    private static boolean thunderbird(String executable, String subject, String body, List<File> files) throws IOException {
+    private static boolean thunderbird(String executable, String to, String subject, String body, List<File> files) throws IOException {
         if (executable.isEmpty() || !new File(executable).canExecute()) {
             return false;
         }
@@ -196,7 +211,7 @@ public final class DiagnosticsMail {
             }
             attachments.append(f.toURI());
         }
-        String compose = "to='" + RECIPIENT + "',subject='" + composeValue(subject) + "',body='" + composeValue(body) + "'"
+        String compose = (to.isEmpty() ? "" : "to='" + to + "',") + "subject='" + composeValue(subject) + "',body='" + composeValue(body) + "'"
                 + (files.isEmpty() ? "" : ",attachment='" + attachments + "'");
         new ProcessBuilder(executable, "-compose", compose).redirectErrorStream(true)
                 .redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
@@ -208,13 +223,15 @@ public final class DiagnosticsMail {
         return s.replace("'", "").replaceAll("\\s*\\n\\s*", " ");
     }
 
-    private static List<String> xdgEmail(String subject, String body, List<File> files) {
+    private static List<String> xdgEmail(String to, String subject, String body, List<File> files) {
         List<String> cmd = new ArrayList<>(List.of("xdg-email", "--subject", subject, "--body", body));
         for (File f : files) {
             cmd.add("--attach");
             cmd.add(f.getAbsolutePath());
         }
-        cmd.add(RECIPIENT);
+        if (!to.isEmpty()) {
+            cmd.add(to);
+        }
         return cmd;
     }
 

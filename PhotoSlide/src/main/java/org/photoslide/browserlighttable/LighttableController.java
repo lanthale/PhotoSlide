@@ -1481,6 +1481,55 @@ public class LighttableController implements Initializable {
         }
     }
 
+
+    /** The marked photos, or the selected one if none is marked. */
+    private java.util.List<MediaFile> markedOrSelected() {
+        java.util.List<MediaFile> l = new java.util.ArrayList<>();
+        if (factory == null) {
+            return l;
+        }
+        l.addAll(factory.getSelectionModel().getSelection());
+        if (l.isEmpty() && factory.getSelectedMediaItem() != null) {
+            l.add(factory.getSelectedMediaItem());
+        }
+        return l;
+    }
+
+    /** LightZone's "Show in folder" (menu Media file): the marked photos in the Finder / Explorer. */
+    public void revealMarked(javafx.scene.Node owner) {
+        java.util.List<MediaFile> l = markedOrSelected();
+        if (l.isEmpty()) {
+            org.photoslide.editortools.ToolDialogs.inform(owner, I18n.t("browserLighttable.applyStyleNone"));
+            return;
+        }
+        SharePhotos.reveal(l);
+    }
+
+    /**
+     * LightZone's "Send" (Share button of the main window): the marked photos
+     * (edited, 2048 px) as attachments of a new email.
+     */
+    public void mailMarked(javafx.scene.control.Control button) {
+        java.util.List<MediaFile> l = markedOrSelected();
+        l.removeIf(m -> m.getMediaType() != MediaFile.MediaTypes.IMAGE || m.getLoadingError());
+        if (l.isEmpty()) {
+            org.photoslide.editortools.ToolDialogs.inform(button, I18n.t("browserLighttable.applyStyleNone"));
+            return;
+        }
+        if (l.size() > 20 && !org.photoslide.editortools.ToolDialogs.confirm(button,
+                I18n.t("browserLighttable.mailMany", l.size()))) {
+            return;
+        }
+        button.setDisable(true);
+        button.getScene().setCursor(javafx.scene.Cursor.WAIT);
+        SharePhotos.mail(l, button, () -> {
+            button.setDisable(false);
+            if (button.getScene() != null) {
+                button.getScene().setCursor(javafx.scene.Cursor.DEFAULT);
+            }
+        });
+    }
+
     /** LightZone's "Paste Tools": on top of the tools of all selected photos. */
     @FXML
     private void pasteToolsButtonAction(ActionEvent event) {

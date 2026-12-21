@@ -1,20 +1,167 @@
 <?xml version="1.0" encoding="UTF-8"?>
 
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.Accordion?>
+<?import javafx.scene.control.Button?>
+<?import javafx.scene.control.ComboBox?>
 <?import javafx.scene.control.Label?>
+<?import javafx.scene.control.MenuButton?>
+<?import javafx.scene.control.Separator?>
+<?import javafx.scene.control.Spinner?>
+<?import javafx.scene.control.SplitPane?>
+<?import javafx.scene.control.CheckBox?>
+<?import javafx.scene.control.Tooltip?>
 <?import javafx.scene.layout.AnchorPane?>
+<?import javafx.scene.layout.BorderPane?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.Region?>
 <?import javafx.scene.layout.StackPane?>
+<?import javafx.scene.layout.VBox?>
 <?import javafx.scene.text.Font?>
+<?import org.kordamp.ikonli.javafx.FontIcon?>
 
-<AnchorPane fx:id="rootPane" minHeight="200.0" minWidth="200.0" stylesheets="@../css/MainView.css" xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1" fx:controller="org.photoslide.composition.CompositionViewController">
-    <children>
-        <StackPane AnchorPane.bottomAnchor="0.0" AnchorPane.leftAnchor="0.0" AnchorPane.rightAnchor="0.0" AnchorPane.topAnchor="0.0">
+<!-- Collages: the collections (read only) | the photos of the chosen folder | the collage -->
+<BorderPane fx:id="rootPane" minHeight="200.0" minWidth="200.0" stylesheets="@../css/MainView.css" xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1" fx:controller="org.photoslide.composition.CompositionViewController">
+    <padding>
+        <Insets bottom="10.0" left="10.0" right="10.0" top="10.0" />
+    </padding>
+    <top>
+        <HBox alignment="CENTER_LEFT" spacing="8.0" styleClass="tool-bar, map-toolbar, collage-toolbar">
+            <BorderPane.margin>
+                <Insets bottom="12.0" />
+            </BorderPane.margin>
             <children>
-                <Label text="%compositionView.compositionsComingSoon" textFill="#9f9f9f">
+                <MenuButton fx:id="collagesButton" contentDisplay="TOP" mnemonicParsing="false" text="%compositionView.collages">
                     <font>
-                        <Font size="24.0" />
+                        <Font size="11.0" />
                     </font>
-                </Label>
+                    <graphic>
+                        <FontIcon iconLiteral="ti-layout-grid2" iconSize="17" />
+                    </graphic>
+                    <tooltip>
+                        <Tooltip text="%compositionView.collagesTip" />
+                    </tooltip>
+                </MenuButton>
+                <Label fx:id="nameLabel" styleClass="collage-name" />
+                <Separator orientation="VERTICAL" />
+                <VBox alignment="CENTER_LEFT" spacing="2.0">
+                    <children>
+                        <Label styleClass="collage-caption" text="%compositionView.size" />
+                        <HBox alignment="CENTER_LEFT" spacing="4.0">
+                            <children>
+                                <ComboBox fx:id="formatCombo" prefWidth="170.0" />
+                                <CheckBox fx:id="landscapeToggle" mnemonicParsing="false" styleClass="collage-checkbox" text="%compositionView.landscapeShort">
+                                    <tooltip>
+                                        <Tooltip text="%compositionView.landscape" />
+                                    </tooltip>
+                                </CheckBox>
+                            </children>
+                        </HBox>
+                    </children>
+                </VBox>
+                <VBox alignment="CENTER_LEFT" spacing="2.0">
+                    <children>
+                        <Label styleClass="collage-caption" text="%compositionView.gap" />
+                        <Spinner fx:id="gapSpinner" editable="true" prefWidth="80.0" />
+                    </children>
+                </VBox>
+                <Button id="toolbutton" fx:id="arrangeButton" contentDisplay="TOP" mnemonicParsing="false" onAction="#arrangeAction" text="%compositionView.arrange">
+                    <font>
+                        <Font size="11.0" />
+                    </font>
+                    <graphic>
+                        <FontIcon iconLiteral="ti-layout" iconSize="17" />
+                    </graphic>
+                    <tooltip>
+                        <Tooltip text="%compositionView.arrangeTip" />
+                    </tooltip>
+                </Button>
+                <Separator orientation="VERTICAL" />
+                <VBox alignment="CENTER_LEFT" spacing="2.0">
+                    <children>
+                        <Label styleClass="collage-caption" text="%compositionView.frame" />
+                        <ComboBox fx:id="frameCombo" prefWidth="140.0" />
+                    </children>
+                </VBox>
+                <VBox alignment="CENTER_LEFT" spacing="2.0">
+                    <children>
+                        <Label styleClass="collage-caption" text="%compositionView.overlay" />
+                        <ComboBox fx:id="overlayCombo" prefWidth="140.0" />
+                    </children>
+                </VBox>
+                <Button id="toolbutton" fx:id="titleButton" contentDisplay="TOP" mnemonicParsing="false" onAction="#addTitleAction" text="%compositionView.title">
+                    <font>
+                        <Font size="11.0" />
+                    </font>
+                    <graphic>
+                        <FontIcon iconLiteral="ti-text" iconSize="17" />
+                    </graphic>
+                    <tooltip>
+                        <Tooltip text="%compositionView.titleTip" />
+                    </tooltip>
+                </Button>
+                <Region HBox.hgrow="ALWAYS" />
+                <Button id="toolbutton" fx:id="removeButton" contentDisplay="TOP" mnemonicParsing="false" onAction="#removeAction" text="%compositionView.remove">
+                    <font>
+                        <Font size="11.0" />
+                    </font>
+                    <graphic>
+                        <FontIcon iconLiteral="ti-trash" iconSize="17" />
+                    </graphic>
+                    <tooltip>
+                        <Tooltip text="%compositionView.removeTip" />
+                    </tooltip>
+                </Button>
+                <Button id="toolbutton" fx:id="saveButton" contentDisplay="TOP" mnemonicParsing="false" onAction="#saveAction" text="%compositionView.save">
+                    <font>
+                        <Font size="11.0" />
+                    </font>
+                    <graphic>
+                        <FontIcon iconLiteral="ti-save" iconSize="17" />
+                    </graphic>
+                    <tooltip>
+                        <Tooltip text="%compositionView.saveTip" />
+                    </tooltip>
+                </Button>
+                <Button id="toolbutton" fx:id="exportButton" contentDisplay="TOP" mnemonicParsing="false" onAction="#exportAction" text="%compositionView.exportJpg">
+                    <font>
+                        <Font size="11.0" />
+                    </font>
+                    <graphic>
+                        <FontIcon iconLiteral="ti-export" iconSize="17" />
+                    </graphic>
+                    <tooltip>
+                        <Tooltip text="%compositionView.exportTip" />
+                    </tooltip>
+                </Button>
             </children>
-        </StackPane>
-    </children>
-</AnchorPane>
+        </HBox>
+    </top>
+    <center>
+        <SplitPane fx:id="splitPane" dividerPositions="0.18, 0.42">
+            <items>
+                <!-- 1: the collections, read only -->
+                <AnchorPane minWidth="160.0">
+                    <children>
+                        <Accordion fx:id="treeAccordion" AnchorPane.bottomAnchor="0.0" AnchorPane.leftAnchor="0.0" AnchorPane.rightAnchor="0.0" AnchorPane.topAnchor="0.0" />
+                    </children>
+                </AnchorPane>
+                <!-- 2: the photos of the chosen folder or album -->
+                <BorderPane minWidth="160.0">
+                    <top>
+                        <Label fx:id="folderLabel" styleClass="collage-caption" text="%compositionView.chooseFolder">
+                            <padding>
+                                <Insets bottom="4.0" left="6.0" right="6.0" top="4.0" />
+                            </padding>
+                        </Label>
+                    </top>
+                    <center>
+                        <StackPane fx:id="photosPane" />
+                    </center>
+                </BorderPane>
+                <!-- 3: the collage -->
+                <StackPane fx:id="canvasPane" minWidth="300.0" styleClass="collage-area" />
+            </items>
+        </SplitPane>
+    </center>
+</BorderPane>

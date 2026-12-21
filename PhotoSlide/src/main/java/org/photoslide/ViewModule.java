@@ -12,5 +12,18 @@ public interface ViewModule {
     default void activate() {
     }
 
+    /**
+     * The print button of the main window while the module is shown: true if
+     * the module printed (or showed why not), false for the normal print dialog.
+     */
+    default boolean print() {
+        return false;
+    }
+
+    /** The export button of the main window, like {@link #print()}. */
+    default boolean export() {
+        return false;
+    }
+
     void shutdown();
 }

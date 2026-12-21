@@ -192,7 +192,8 @@ public class MainViewController implements Initializable {
             List.of(MapViewController.class, org.photoslide.map.Map2DPane.class,
                     org.photoslide.map.PhotoMapLayer.class, com.gluonhq.maps.MapView.class));
     private static final ModuleSpec COMPOSITION_MODULE = new ModuleSpec("compositions", "CompositionView.fxml",
-            List.of(CompositionViewController.class));
+            List.of(CompositionViewController.class, org.photoslide.composition.CollageLayouts.class,
+                    org.photoslide.composition.CollageRenderer.class, org.controlsfx.control.GridView.class));
     private static final ModuleSpec SLIDESHOW_MODULE = new ModuleSpec("slideshow", "SlideshowView.fxml",
             List.of(SlideshowViewController.class));
 
@@ -584,6 +585,15 @@ public class MainViewController implements Initializable {
         splitPane.setVisible(true);
     }
 
+    /** A full-width module is shown and takes the action itself (print, export). */
+    private boolean activeModuleHandles(java.util.function.Predicate<ViewModule> action) {
+        if (requestedModule == null) {
+            return false;
+        }
+        ViewModule module = moduleControllers.get(requestedModule.fxml());
+        return module != null && moduleViews.get(requestedModule.fxml()).isVisible() && action.test(module);
+    }
+
     @FXML
     private void mapMenuAction(ActionEvent event) {
         showModule(MAP_MODULE);
@@ -681,6 +691,9 @@ public class MainViewController implements Initializable {
 
     @FXML
     private void exportAction(ActionEvent event) {
+        if (activeModuleHandles(ViewModule::export)) {
+            return;
+        }
         if ((lighttablePaneController.getFactory() == null) || (lighttablePaneController.getFactory().getSelectedCell() == null)) {
             Alert alert = new Alert(AlertType.ERROR, I18n.t("main.selectMediaToExport"), ButtonType.OK);
             alert.getDialogPane().getStylesheets().add(
@@ -1524,6 +1537,9 @@ public class MainViewController implements Initializable {
 
     @FXML
     private void printMediaAction(ActionEvent event) {
+        if (activeModuleHandles(ViewModule::print)) {
+            return;
+        }
         printDialog = new PrintDialog(Alert.AlertType.INFORMATION, "", ButtonType.OK, ButtonType.CANCEL);
         printDialog.setGraphic(new FontIcon("ti-printer:40"));
         printDialog.setTitle(I18n.t("main.printDialog"));

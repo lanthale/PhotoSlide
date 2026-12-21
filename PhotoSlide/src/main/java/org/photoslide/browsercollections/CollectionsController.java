@@ -1719,6 +1719,12 @@ public class CollectionsController implements Initializable {
         });
     }
 
+    /** The root folders / libraries of the collections, in the order of the browser. */
+    public List<String> getCollectionRoots() {
+        return collectionStorage.entrySet().stream().sorted(Map.Entry.comparingByKey())
+                .map(Map.Entry::getValue).toList();
+    }
+
     public LinkedHashMap<String, String> getCollectionStorage() {
         return collectionStorage;
     }

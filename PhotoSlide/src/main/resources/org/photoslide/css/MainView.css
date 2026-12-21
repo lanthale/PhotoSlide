@@ -442,3 +442,45 @@
     -fx-font-size: 10px;
     -fx-text-fill: #8a8a8a;
 }
+
+/* compositions (collages) */
+.collage-toolbar {
+    -fx-padding: 4 8 4 8;
+}
+.label.collage-caption {
+    -fx-font-size: 10px;
+    -fx-text-fill: #9f9f9f;
+}
+.label.collage-name {
+    -fx-font-size: 14px;
+    -fx-text-fill: #d8d8d8;
+    -fx-min-width: 120px;
+}
+.collage-area {
+    -fx-background-color: rgb(52, 52, 52);
+}
+.collage-canvas:focused {
+    -fx-background-color: transparent;
+}
+.collage-paper {
+    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.6), 18, 0.1, 0, 4);
+}
+.collage-photo-cell {
+    -fx-background-color: rgb(80, 80, 80);
+    -fx-background-radius: 5;
+}
+.collage-photo-cell:hover {
+    -fx-background-color: rgb(100, 100, 100);
+}
+.collage-layout-tile {
+    -fx-font-size: 10px;
+    -fx-padding: 6;
+}
+.collage-layout-tile:selected {
+    -fx-background-color: rgb(255, 159, 28, 0.35);
+    -fx-border-color: #ff9f1c;
+    -fx-border-radius: 3;
+}
+.check-box.collage-checkbox {
+    -fx-text-fill: #d8d8d8;
+}

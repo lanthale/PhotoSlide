@@ -18,7 +18,7 @@ public class CollageModel {
     public String name;
     public long modified;
     public CollageFormat format = CollageFormat.DEFAULT;
-    public boolean landscape;
+    public boolean landscape = true;
     public CollagePattern pattern = CollagePattern.GRID;
     /** id of the layout template used by "Arrange" (null: the pattern) */
     public String template;

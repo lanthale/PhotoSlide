@@ -150,7 +150,6 @@ public class CompositionViewController implements Initializable, ViewModule {
         renderExecutor = Executors.newFixedThreadPool(Math.clamp(Runtime.getRuntime().availableProcessors() / 2, 2, 4),
                 new ThreadFactoryBuilder().setNamePrefix("compositionsRender").setDaemon(true).build());
         loader = new MediaFileLoader();
-        tree = new ReadOnlyCollectionTree(treeAccordion, executor, this::showPhotosOf);
 
         GridView<MediaFile> grid = new GridView<>(photos);
         grid.setCellWidth(PhotoCell.SIZE);
@@ -201,6 +200,9 @@ public class CompositionViewController implements Initializable, ViewModule {
         List<String> roots = mainController.getCollectionsPaneController().getCollectionRoots();
         if (!roots.equals(loadedRoots)) {
             loadedRoots = List.copyOf(roots);
+            if (tree == null) {
+                tree = new ReadOnlyCollectionTree(treeAccordion, mainController.getCollectionsPaneController(), this::showPhotosOf);
+            }
             tree.load(roots);
         }
     }

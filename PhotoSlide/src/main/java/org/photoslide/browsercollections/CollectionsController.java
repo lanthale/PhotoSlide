@@ -797,6 +797,57 @@ public class CollectionsController implements Initializable {
         return selectedPath;
     }
 
+    /**
+     * The tree of a collection for other modules, built by the same code as
+     * the tree of this browser (filters, placeholders, reading sub folders
+     * when expanded, photo libraries), but without editing, menus or drag
+     * and drop. It is filled in the background.
+     *
+     * @param path the root of the collection
+     * @param onLoaded called on the FX thread when the first level is read
+     */
+    public TreeView<PathItem> createReadOnlyTree(String path, Runnable onLoaded) {
+        final boolean library = Libraries.isLibrary(Paths.get(path));
+        TreeItem<PathItem> root = new TreeItem<>(new PathItem(Paths.get(path)));
+        TreeView<PathItem> treeView = new TreeView<>(root);
+        treeView.setEditable(false);
+        treeView.setShowRoot(false);
+        treeView.setDisable(true);
+        Task<Void> task = new Task<>() {
+            @Override
+            protected Void call() throws Exception {
+                if (library) {
+                    createLibraryTree(Libraries.provider(Paths.get(path)), root);
+                } else {
+                    createRootTree(Paths.get(path), root);
+                }
+                return null;
+            }
+        };
+        task.setOnSucceeded(t -> {
+            root.setExpanded(true);
+            treeView.setDisable(false);
+            if (root.getChildren().isEmpty()) {
+                treeView.setShowRoot(true);
+            }
+            onLoaded.run();
+        });
+        task.setOnFailed(t -> {
+            treeView.setDisable(false);
+            treeView.setShowRoot(true);
+            Logger.getLogger(CollectionsController.class.getName()).log(Level.WARNING, "Cannot read the collection " + path, t.getSource().getException());
+            onLoaded.run();
+        });
+        executorParallel.submit(task);
+        return treeView;
+    }
+
+    /** True for the entry shown in a tree while its sub folders are read. */
+    public static boolean isPlaceholder(PathItem item) {
+        return item != null && item.getFilePath() != null
+                && item.getFilePath().toString().equals(I18n.t("coll.pleaseWait"));
+    }
+
     @FXML
     private void refreshMenuAction(ActionEvent event) {
         refreshTree();

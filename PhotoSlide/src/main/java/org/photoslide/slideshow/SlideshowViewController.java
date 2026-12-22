@@ -1072,7 +1072,7 @@ public class SlideshowViewController implements Initializable, ViewModule {
         if (screen == null) {
             player.playInWindow(rootPane.getScene().getWindow(), name);
         } else {
-            player.playOnScreen(screen, name);
+            player.playOnScreen(rootPane.getScene().getWindow(), screen, name);
         }
     }
 

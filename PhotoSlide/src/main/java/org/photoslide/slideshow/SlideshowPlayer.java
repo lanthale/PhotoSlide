@@ -37,6 +37,7 @@ import javafx.scene.paint.Color;
 import javafx.scene.shape.Rectangle;
 import javafx.stage.Screen;
 import javafx.stage.Stage;
+import javafx.stage.StageStyle;
 import javafx.stage.Window;
 import org.photoslide.BackgroundPause;
 import org.photoslide.ThreadFactoryBuilder;
@@ -101,6 +102,8 @@ public final class SlideshowPlayer {
     private boolean paused;
     private boolean ended;
     private boolean wasFullScreen;
+    /** macOS: the menu bar and the Dock come back at the end */
+    private boolean menuBarHidden;
     private final ChangeListener<Boolean> fullScreenListener = (o, was, is) -> {
         if (is) {
             wasFullScreen = true;
@@ -141,11 +144,24 @@ public final class SlideshowPlayer {
     }
 
     /** The show, on the whole screen. */
-    void playOnScreen(Screen screen, String title) {
+    void playOnScreen(Window main, Screen screen, String title) {
         Rectangle2D b = screen.getBounds();
         stage.setTitle(title);
         stage.setX(b.getMinX());
         stage.setY(b.getMinY());
+        if (MacScreen.IS_MAC) {
+            // a window over the whole screen, see MacScreen
+            stage.initStyle(StageStyle.UNDECORATED);
+            if (main instanceof Stage s && s.isFullScreen()) {
+                stage.initOwner(main);                    // in the space of the program, without a menu bar
+            } else {
+                menuBarHidden = true;
+                MacScreen.hideMenuBar(true);
+            }
+            open(screen, b.getWidth(), b.getHeight());
+            stage.getScene().setCursor(Cursor.NONE);
+            return;
+        }
         stage.setFullScreenExitHint("");
         stage.setFullScreenExitKeyCombination(KeyCombination.NO_MATCH);
         stage.fullScreenProperty().addListener(fullScreenListener);
@@ -282,6 +298,9 @@ public final class SlideshowPlayer {
         stage.setOnHidden(null);
         stage.fullScreenProperty().removeListener(fullScreenListener);
         stage.close();
+        if (menuBarHidden) {
+            MacScreen.hideMenuBar(false);
+        }
         stage.setScene(new Scene(new Pane()));
         onEnd.accept(shown);
     }

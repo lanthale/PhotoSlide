@@ -165,3 +165,34 @@ public domain under the Unlicense (full text in the file header).
 The reference colours of the 24 patches in `editpipeline/ColorCalibration.java` are the CIE Lab
 values published by X-Rite for the ColorChecker Classic (November 2014). ColorChecker is a
 trademark of X-Rite / Calibrite; PhotoSlide is not affiliated with them.
+
+## lensfun lens database
+
+The XML files in `PhotoSlide/src/main/resources/org/photoslide/lensfun/` are the lens database of
+the lensfun project (https://github.com/lensfun/lensfun, `data/db`, database timestamp 1577948414,
+downloaded December 2026), Copyright the lensfun contributors, licensed under the Creative Commons
+Attribution-ShareAlike 3.0 licence (CC BY-SA 3.0, https://creativecommons.org/licenses/by-sa/3.0/).
+The files are unchanged; `index.txt` lists them. Changes to the database files must be shared under
+the same licence.
+
+The correction formulas in `imageops/lens/LensProfile.java` (coordinate normalisation, rescaling of
+the calibration terms, the ptlens/poly3/poly5 distortion, linear/poly3 TCA and pa vignetting models)
+follow lensfun's `libs/lensfun/modifier.cpp`, `mod-coord.cpp`, `mod-subpix.cpp` and `mod-color.cpp`
+(Copyright (C) 2007 Andrew Zabolotny and the lensfun contributors, LGPL 3); they were written anew in
+Java, no lensfun code is included.
+
+## FFmpeg
+
+The installation contains unchanged native libraries of FFmpeg 8.1.2 (https://ffmpeg.org), used to
+export slideshows as movies. They are the build of the JavaCPP Presets by Samuel Audet
+(https://github.com/bytedeco/javacpp-presets, artifact `org.bytedeco:ffmpeg:8.1.2-1.5.14`)
+configured with `--enable-version3` and without `--enable-gpl`, licensed under the GNU Lesser
+General Public License v3 (https://www.gnu.org/licenses/lgpl-3.0.html). The source code is
+available at https://ffmpeg.org/releases/ffmpeg-8.1.2.tar.xz, the build script in the JavaCPP
+Presets. The build includes further libraries under their own licenses, among them Opus,
+SVT-AV1, libaom, libvpx, OpenH264, LAME and OpenSSL.
+
+The libraries are loaded dynamically from the folder `native/ffmpeg-8.1.2` of the application data
+where they are unpacked from the jar in the application folder; a modified build of the same
+version can be used by replacing them in that jar.
+H.264, H.265 and AAC are encoded by the encoders of macOS and Windows, not by FFmpeg.

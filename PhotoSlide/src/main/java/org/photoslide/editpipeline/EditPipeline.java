@@ -341,7 +341,18 @@ public final class EditPipeline {
      * outside the editor. Any thread except the JavaFX thread.
      */
     public static Image renderFinal(MediaFile file, int maxSize) throws IOException {
-        Image16 source = loadSource(file);
+        return renderFinal(file, loadSource(file), maxSize);
+    }
+
+    /**
+     * Like renderFinal(file, maxSize), but the source is not kept in the
+     * cache: for many photos rendered once each (slideshow).
+     */
+    public static Image renderFinalUncached(MediaFile file, int maxSize) throws IOException {
+        return renderFinal(file, loadSourceUncached(file), maxSize);
+    }
+
+    private static Image renderFinal(MediaFile file, Image16 source, int maxSize) throws IOException {
         checkInterrupted();
         Rectangle2D crop = file.getCropView();
         // scale so that the cropped part fits maxSize

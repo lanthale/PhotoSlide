@@ -484,3 +484,40 @@
 .check-box.collage-checkbox {
     -fx-text-fill: #d8d8d8;
 }
+
+/* slideshows */
+.label.slide-total {
+    -fx-font-size: 13px;
+    -fx-text-fill: #d8d8d8;
+}
+.label.slide-number, .label.media-video-label, .label.slide-unplayable {
+    -fx-background-color: rgba(0, 0, 0, 0.55);
+    -fx-background-radius: 4;
+    -fx-text-fill: #e8e8e8;
+    -fx-font-size: 11px;
+    -fx-padding: 2 6 2 6;
+}
+.media-video-label .ikonli-font-icon {
+    -fx-icon-color: #e8e8e8;
+}
+.slide-eye {
+    -fx-background-color: rgba(0, 0, 0, 0.55);
+    -fx-background-radius: 4;
+    -fx-padding: 3 6 3 6;
+    -fx-cursor: hand;
+}
+.slide-eye .ikonli-font-icon {
+    -fx-icon-color: #e8e8e8;
+}
+.slide-title-sign {
+    -fx-icon-color: #ff9f1c;
+    -fx-icon-size: 18;
+}
+.slide-selected {
+    -fx-border-color: #ff9f1c;
+    -fx-border-width: 2;
+    -fx-border-radius: 5;
+}
+.slide-drop-mark {
+    -fx-background-color: #ff9f1c;
+}

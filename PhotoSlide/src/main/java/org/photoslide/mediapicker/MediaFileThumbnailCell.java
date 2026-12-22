@@ -1,19 +1,15 @@
-package org.photoslide.composition;
+package org.photoslide.mediapicker;
 
 import java.util.Set;
-import java.util.function.Consumer;
 import java.util.function.Supplier;
 import javafx.application.Platform;
 import javafx.beans.value.ChangeListener;
+import javafx.geometry.Pos;
 import javafx.geometry.Rectangle2D;
+import javafx.scene.control.Label;
 import javafx.scene.control.ProgressIndicator;
 import javafx.scene.control.Tooltip;
 import javafx.scene.image.ImageView;
-import javafx.scene.input.ClipboardContent;
-import javafx.scene.input.DataFormat;
-import javafx.scene.input.Dragboard;
-import javafx.scene.input.MouseButton;
-import javafx.scene.input.TransferMode;
 import javafx.scene.layout.StackPane;
 import org.controlsfx.control.GridCell;
 import org.kordamp.ikonli.javafx.FontIcon;
@@ -21,65 +17,49 @@ import org.photoslide.datamodel.MediaFile;
 import org.photoslide.datamodel.MediaFileLoader;
 
 /**
- * A thumbnail of the photo column, with its edits. Dragged onto the collage
- * (or double clicked) it is added there.
+ * A grid cell with the thumbnail of a photo, with its edits, or of a video
+ * (first frame and length). Loads the thumbnail when it is shown and drops
+ * the request when it is scrolled past. The modules add what the cell does.
  */
-final class PhotoCell extends GridCell<MediaFile> {
+public abstract class MediaFileThumbnailCell extends GridCell<MediaFile> {
 
-    /** the path of a photo dragged from the photo column */
-    /** the cell (as set in the grid) and the space around the photo */
-    static final double SIZE = 130;
+    /** the space around the photo */
     private static final double PAD = 8;
 
-    static final DataFormat PHOTO_PATH = dataFormat("application/x-photoslide-collage-photo");
-
-    /** the loader changes when the module is left and shown again */
+    /** the loader changes when a module is left and shown again */
     private final Supplier<MediaFileLoader> loader;
     private final Set<MediaFile> edited;
-    private final ImageView view = new ImageView();
-    private final StackPane pane = new StackPane();
+    /** null: the module shows no videos */
+    private final VideoInfoLoader videos;
+    private final double size;
+    protected final ImageView view = new ImageView();
+    /** the content of the cell; subclasses may put more on top in {@link #decorate} */
+    protected final StackPane pane = new StackPane();
     private final ProgressIndicator progress = new ProgressIndicator();
+    private final Label videoLabel = new Label();
     private final ChangeListener<Boolean> loadingListener = (obs, o, n) -> show();
     private MediaFile shown;
 
-    PhotoCell(Supplier<MediaFileLoader> loader, Set<MediaFile> edited, Consumer<MediaFile> onOpen) {
+    /** @param edited the photos whose thumbnail already has its edits, shared by the cells of a grid */
+    protected MediaFileThumbnailCell(double size, Supplier<MediaFileLoader> loader, Set<MediaFile> edited, VideoInfoLoader videos) {
+        this.size = size;
         this.loader = loader;
         this.edited = edited;
+        this.videos = videos;
         view.setPreserveRatio(true);
         view.setSmooth(true);
         progress.setMaxSize(24, 24);
+        videoLabel.getStyleClass().add("media-video-label");
+        videoLabel.setGraphic(new FontIcon("ti-video-camera"));
+        StackPane.setAlignment(videoLabel, Pos.BOTTOM_RIGHT);
         pane.getStyleClass().add("collage-photo-cell");
-        pane.setMinSize(SIZE, SIZE);
-        pane.setPrefSize(SIZE, SIZE);
-        pane.setMaxSize(SIZE, SIZE);
-        javafx.scene.shape.Rectangle clip = new javafx.scene.shape.Rectangle(SIZE, SIZE);
+        pane.setMinSize(size, size);
+        pane.setPrefSize(size, size);
+        pane.setMaxSize(size, size);
+        javafx.scene.shape.Rectangle clip = new javafx.scene.shape.Rectangle(size, size);
         clip.setArcWidth(10);
         clip.setArcHeight(10);
         pane.setClip(clip);
-        setOnDragDetected(e -> {
-            MediaFile m = getItem();
-            if (m == null || m.isLoading() || m.getPathStorage() == null) {
-                return;
-            }
-            Dragboard db = startDragAndDrop(TransferMode.COPY);
-            ClipboardContent cc = new ClipboardContent();
-            cc.put(PHOTO_PATH, m.getPathStorage().toString());
-            db.setContent(cc);
-            if (m.getImage() != null) {
-                db.setDragView(view.snapshot(null, null));
-            }
-            e.consume();
-        });
-        setOnMouseClicked(e -> {
-            if (e.getButton() == MouseButton.PRIMARY && e.getClickCount() == 2 && getItem() != null) {
-                onOpen.accept(getItem());
-            }
-        });
-    }
-
-    private static DataFormat dataFormat(String mime) {
-        DataFormat f = DataFormat.lookupMimeType(mime);
-        return f != null ? f : new DataFormat(mime);
     }
 
     @Override
@@ -88,7 +68,7 @@ final class PhotoCell extends GridCell<MediaFile> {
         MediaFile next = empty ? null : item;
         if (shown != null) {
             shown.loadingProperty().removeListener(loadingListener);
-            if (shown != next && shown.isLoading()) {
+            if (shown != next && shown.isLoading() && !shown.isVideoFile()) {
                 // scrolled past: drop the request if it has not started yet
                 loader.get().cancel(shown);
             }
@@ -110,14 +90,36 @@ final class PhotoCell extends GridCell<MediaFile> {
         show();
     }
 
-    /** Loads the thumbnail of the shown photo if it is missing. */
-    void request() {
-        if (shown != null && shown.getImage() == null && shown.isLoading()) {
-            loader.get().loadImage(shown);
+    /** Loads the thumbnail of the shown file if it is missing. */
+    public void request() {
+        if (shown == null || shown.getImage() != null || !shown.isLoading()) {
+            return;
+        }
+        if (shown.isVideoFile()) {
+            if (videos != null) {
+                videos.request(shown);
+            }
+        } else {
+            load(shown);
         }
     }
 
-    private void show() {
+    /** Loads the thumbnail of a photo. */
+    protected void load(MediaFile m) {
+        loader.get().loadImage(m);
+    }
+
+    /** True if the image of the photo is the finished picture: edits, crop and rotation are in it. */
+    protected boolean isFinished(MediaFile m) {
+        return false;
+    }
+
+    /** Called whenever the content was set: adds marks to {@link #pane}. */
+    protected void decorate(MediaFile m) {
+    }
+
+    /** Shows the file again (its marks changed). */
+    public final void show() {
         MediaFile m = shown;
         if (m == null) {
             return;
@@ -127,7 +129,8 @@ final class PhotoCell extends GridCell<MediaFile> {
         } else if (m.getLoadingError() || m.getImage() == null) {
             pane.getChildren().setAll(new FontIcon("ti-bolt:24"));
         } else {
-            if (!edited.contains(m)) {
+            boolean finished = m.isVideoFile() || isFinished(m);
+            if (!finished && !edited.contains(m)) {
                 // the thumbnail with the edits of the photo, once
                 if (m.getUnModifiyAbleImage() == null) {
                     m.setUnModifiyAbleImage(m.getClonedImage(m.getImage()));
@@ -136,13 +139,18 @@ final class PhotoCell extends GridCell<MediaFile> {
                 edited.add(m);
             }
             view.setImage(m.getImage());
-            view.setViewport(viewport(m));
-            view.setRotate(m.getRotationAngleProperty().get());
+            view.setViewport(finished ? null : viewport(m));
+            view.setRotate(finished && !m.isVideoFile() ? 0 : m.getRotationAngleProperty().get());
             // a turned photo must fit too: the long side, also turned, inside the cell
-            view.setFitWidth(SIZE - 2 * PAD);
-            view.setFitHeight(SIZE - 2 * PAD);
+            view.setFitWidth(size - 2 * PAD);
+            view.setFitHeight(size - 2 * PAD);
             pane.getChildren().setAll(view);
         }
+        if (m.isVideoFile()) {
+            videoLabel.setText(videos == null ? "" : videos.lengthText(m));
+            pane.getChildren().add(videoLabel);
+        }
+        decorate(m);
         setGraphic(pane);
     }
 

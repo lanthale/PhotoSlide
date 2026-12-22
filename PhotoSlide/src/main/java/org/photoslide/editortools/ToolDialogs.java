@@ -110,7 +110,7 @@ public final class ToolDialogs {
     }
 
     /** The app's dialog look (Dialogs.css, icon) and owner window. */
-    static void style(Dialog<?> dialog, Node owner) {
+    public static void style(Dialog<?> dialog, Node owner) {
         dialog.getDialogPane().getStylesheets().add(
                 ToolDialogs.class.getResource("/org/photoslide/css/Dialogs.css").toExternalForm());
         Stage stage = (Stage) dialog.getDialogPane().getScene().getWindow();

@@ -1,4 +1,4 @@
-package org.photoslide.composition;
+package org.photoslide.mediapicker;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -19,26 +19,26 @@ import org.photoslide.browsercollections.library.Libraries;
  * shares and photo libraries exactly like it; here they are only shown, read
  * only (no editing, no menus, no drag and drop).
  */
-final class ReadOnlyCollectionTree {
+public final class ReadOnlyCollectionTree {
 
     private final Accordion accordion;
     private final CollectionsController collections;
     private final Consumer<PathItem> onSelect;
     private final List<CollectionsController.ReadOnlyRoot> trees = new ArrayList<>();
 
-    ReadOnlyCollectionTree(Accordion accordion, CollectionsController collections, Consumer<PathItem> onSelect) {
+    public ReadOnlyCollectionTree(Accordion accordion, CollectionsController collections, Consumer<PathItem> onSelect) {
         this.accordion = accordion;
         this.collections = collections;
         this.onSelect = onSelect;
     }
 
     /** Ends the reading of folders (the module is left). */
-    void stop() {
+    public void stop() {
         trees.forEach(CollectionsController.ReadOnlyRoot::stop);
     }
 
     /** The module is shown again. @return false if folders are missing because of stop(): load again */
-    boolean resume() {
+    public boolean resume() {
         boolean complete = true;
         for (CollectionsController.ReadOnlyRoot t : trees) {
             complete &= t.resume();
@@ -47,7 +47,7 @@ final class ReadOnlyCollectionTree {
     }
 
     /** One pane per collection root (folder or photo library). */
-    void load(List<String> roots) {
+    public void load(List<String> roots) {
         stop();
         trees.clear();
         accordion.getPanes().clear();

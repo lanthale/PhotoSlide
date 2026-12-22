@@ -195,7 +195,9 @@ public class MainViewController implements Initializable {
             List.of(CompositionViewController.class, org.photoslide.composition.CollageLayouts.class,
                     org.photoslide.composition.CollageRenderer.class, org.controlsfx.control.GridView.class));
     private static final ModuleSpec SLIDESHOW_MODULE = new ModuleSpec("slideshow", "SlideshowView.fxml",
-            List.of(SlideshowViewController.class));
+            List.of(SlideshowViewController.class, org.photoslide.slideshow.SlideshowPlayer.class,
+                    org.photoslide.slideshow.SlideshowStore.class, org.controlsfx.control.GridView.class,
+                    javafx.scene.media.MediaPlayer.class));
 
     // full-width modules by FXML name, loaded on first use
     private final Map<String, Node> moduleViews = new HashMap<>();
@@ -585,14 +587,23 @@ public class MainViewController implements Initializable {
         splitPane.setVisible(true);
     }
 
-    /** Hides the shown module, if it is not the one to keep. */
+    /** Hides the shown module, if it is not the one to keep, and unloads it if it wants that. */
     private void hideModuleViews(Node keep) {
-        moduleViews.forEach((fxml, view) -> {
-            if (view != keep && view.isVisible()) {
-                view.setVisible(false);
-                moduleControllers.get(fxml).deactivate();
+        for (String fxml : List.copyOf(moduleViews.keySet())) {
+            Node view = moduleViews.get(fxml);
+            if (view == keep || !view.isVisible()) {
+                continue;
             }
-        });
+            view.setVisible(false);
+            ViewModule module = moduleControllers.get(fxml);
+            safe("leaving " + fxml, module::deactivate);
+            if (module.unloadOnLeave()) {
+                safe("module " + fxml, module::shutdown);
+                contentPane.getChildren().remove(view);
+                moduleViews.remove(fxml);
+                moduleControllers.remove(fxml);
+            }
+        }
     }
 
     /** A full-width module is shown and takes the action itself (print, export). */

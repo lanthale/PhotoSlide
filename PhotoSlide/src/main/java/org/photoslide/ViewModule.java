@@ -20,6 +20,14 @@ public interface ViewModule {
     }
 
     /**
+     * True if the module is thrown away when it is left (after deactivate()
+     * and shutdown()) and loaded again on its next use.
+     */
+    default boolean unloadOnLeave() {
+        return false;
+    }
+
+    /**
      * The print button of the main window while the module is shown: true if
      * the module printed (or showed why not), false for the normal print dialog.
      */

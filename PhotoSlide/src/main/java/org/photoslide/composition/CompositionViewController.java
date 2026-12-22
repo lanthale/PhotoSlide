@@ -4,8 +4,6 @@ import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.IOException;
 import java.net.URL;
-import java.nio.file.DirectoryStream;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -18,7 +16,6 @@ import java.util.Optional;
 import java.util.ResourceBundle;
 import java.util.Set;
 import java.util.WeakHashMap;
-import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
@@ -72,15 +69,14 @@ import org.photoslide.I18n;
 import org.photoslide.MainViewController;
 import org.photoslide.ThreadFactoryBuilder;
 import org.photoslide.ViewModule;
-import org.photoslide.browsercollections.FilenameComparator;
 import org.photoslide.browsercollections.PathItem;
-import org.photoslide.browsercollections.library.Libraries;
 import org.photoslide.composition.CollageModel.Item;
 import org.photoslide.composition.CollageModel.Title;
-import org.photoslide.datamodel.FileTypes;
 import org.photoslide.datamodel.MediaFile;
 import org.photoslide.datamodel.MediaFileLoader;
 import org.photoslide.editpipeline.EditPipeline;
+import org.photoslide.mediapicker.MediaFileReader;
+import org.photoslide.mediapicker.ReadOnlyCollectionTree;
 
 /**
  * Collages: a folder or album is chosen in the (read only) collection tree,
@@ -141,7 +137,7 @@ public class CompositionViewController implements Initializable, ViewModule {
     /** print and export: finished also when the module is left */
     private ExecutorService outputExecutor;
     /** the cells of the photo column */
-    private final Set<PhotoCell> cells = Collections.newSetFromMap(new WeakHashMap<>());
+    private final Set<MediaFileCell> cells = Collections.newSetFromMap(new WeakHashMap<>());
     /** stopped when the module was left: done again when it is shown */
     private PathItem stoppedFolder;
     private List<Item> stoppedArrange;
@@ -170,12 +166,12 @@ public class CompositionViewController implements Initializable, ViewModule {
         startLoaders();
 
         GridView<MediaFile> grid = new GridView<>(photos);
-        grid.setCellWidth(PhotoCell.SIZE);
-        grid.setCellHeight(PhotoCell.SIZE);
+        grid.setCellWidth(MediaFileCell.SIZE);
+        grid.setCellHeight(MediaFileCell.SIZE);
         grid.setHorizontalCellSpacing(6);
         grid.setVerticalCellSpacing(6);
         grid.setCellFactory(g -> {
-            PhotoCell cell = new PhotoCell(() -> loader, editedThumbnails, m -> canvas.addPhoto(m.getPathStorage().toString()));
+            MediaFileCell cell = new MediaFileCell(() -> loader, editedThumbnails, m -> canvas.addPhoto(m.getPathStorage().toString()));
             cells.add(cell);
             return cell;
         });
@@ -289,7 +285,7 @@ public class CompositionViewController implements Initializable, ViewModule {
             stoppedFolder = null;
             showPhotosOf(again);
         }
-        cells.forEach(PhotoCell::request);
+        cells.forEach(MediaFileCell::request);
         collagePaths().forEach(this::preview);
         if (stoppedArrange != null) {
             List<Item> use = stoppedArrange;
@@ -348,54 +344,10 @@ public class CompositionViewController implements Initializable, ViewModule {
         editedThumbnails.clear();
         folderLabel.setText(item.toString());
         final Path path = item.getFilePath();
-        final boolean libraryNode = item.getLibraryNode() != null;
         listing = new Task<>() {
             @Override
             protected List<MediaFile> call() throws Exception {
-                List<MediaFile> result = new ArrayList<>();
-                if (libraryNode) {
-                    Libraries.NodeRef ref = Libraries.nodeOf(path);
-                    if (ref == null) {
-                        return result;
-                    }
-                    for (Path p : ref.provider().assets(ref.nodeId())) {
-                        if (isCancelled()) {
-                            return result;
-                        }
-                        if (FileTypes.isValidImage(p.getFileName().toString())) {
-                            MediaFile m = media(p);
-                            m.setLibraryName(ref.provider().displayName(p));
-                            result.add(m);
-                        }
-                    }
-                } else {
-                    // names only, like the lighttable: every further access per
-                    // file is a round trip on a network share
-                    List<Path> files = new ArrayList<>();
-                    Set<String> editFileNames = new HashSet<>();
-                    try (DirectoryStream<Path> s = Files.newDirectoryStream(path)) {
-                        for (Path p : s) {
-                            if (isCancelled()) {
-                                return result;
-                            }
-                            String name = p.getFileName().toString();
-                            String lower = name.toLowerCase();
-                            if (lower.endsWith(".xmp") || lower.endsWith(".edit")) {
-                                editFileNames.add(lower);
-                            } else if (!name.startsWith(".") && FileTypes.isValidImage(name)) {
-                                files.add(p);
-                            }
-                        }
-                    }
-                    files.sort(new FilenameComparator());
-                    for (Path p : files) {
-                        if (isCancelled()) {
-                            return result;
-                        }
-                        result.add(media(p, editFileNames));
-                    }
-                }
-                return result;
+                return MediaFileReader.list(item, false, this::isCancelled, CompositionViewController.this::media);
             }
         };
         Task<List<MediaFile>> mine = listing;
@@ -427,28 +379,7 @@ public class CompositionViewController implements Initializable, ViewModule {
     /** @param editFileNames the edit files of the folder if it was listed, else null */
     private MediaFile media(Path p, Set<String> editFileNames) {
         knownPaths.add(p.toString());
-        return mediaByPath.computeIfAbsent(p.toString(), k -> readMedia(p, editFileNames));
-    }
-
-    private static MediaFile readMedia(Path p, Set<String> editFileNames) {
-        MediaFile m = new MediaFile();
-        m.setName(p.getFileName().toString());
-        m.setPathStorage(p);
-        m.setMediaType(MediaFile.MediaTypes.IMAGE);
-        try {
-            if (editFileNames == null) {
-                m.readEdits();
-            } else {
-                m.readEdits(editFileNames);
-            }
-        } catch (RuntimeException ex) {
-            LOG.log(Level.FINE, "No edits for " + p, ex);
-        }
-        if (Thread.currentThread().isInterrupted()) {
-            // stopped while reading: the edits may be missing, do not keep it
-            throw new CancellationException("Reading stopped: " + p);
-        }
-        return m;
+        return mediaByPath.computeIfAbsent(p.toString(), k -> MediaFileReader.read(p, editFileNames));
     }
 
     /**
@@ -467,7 +398,7 @@ public class CompositionViewController implements Initializable, ViewModule {
                     changedEdits.add(path);               // when the module is shown again
                     continue;
                 }
-                MediaFile fresh = readMedia(Path.of(path), null);
+                MediaFile fresh = MediaFileReader.read(Path.of(path), null);
                 mediaByPath.put(path, fresh);
                 Platform.runLater(() -> showChanged(path, fresh));
             }

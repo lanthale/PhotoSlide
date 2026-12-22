@@ -206,7 +206,7 @@ final class CollageCanvas extends Pane {
     }
 
     private static boolean accepts(Dragboard db) {
-        if (db.hasContent(PhotoCell.PHOTO_PATH)) {
+        if (db.hasContent(MediaFileCell.PHOTO_PATH)) {
             return true;
         }
         return db.hasFiles() && db.getFiles().stream().anyMatch(f -> FileTypes.isValidImage(f.getName()));
@@ -214,8 +214,8 @@ final class CollageCanvas extends Pane {
 
     private static List<String> droppedPaths(Dragboard db) {
         List<String> paths = new ArrayList<>();
-        if (db.hasContent(PhotoCell.PHOTO_PATH)) {
-            paths.add((String) db.getContent(PhotoCell.PHOTO_PATH));
+        if (db.hasContent(MediaFileCell.PHOTO_PATH)) {
+            paths.add((String) db.getContent(MediaFileCell.PHOTO_PATH));
         } else if (db.hasFiles()) {
             for (File f : db.getFiles()) {
                 if (f.isFile() && FileTypes.isValidImage(f.getName())) {

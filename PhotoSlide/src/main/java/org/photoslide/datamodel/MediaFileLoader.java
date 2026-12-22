@@ -8,6 +8,7 @@ package org.photoslide.datamodel;
 import org.photoslide.editpipeline.EditPipeline;
 
 import org.photoslide.editpipeline.LoadPriority;
+import org.photoslide.editpipeline.PauseGate;
 import java.net.MalformedURLException;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -41,8 +42,15 @@ public class MediaFileLoader {
 
     private final ExecutorService executorParallel;
     private final Map<String, Task> taskList;
+    private final PauseGate gate;
 
     public MediaFileLoader() {
+        this(new PauseGate());
+    }
+
+    /** @param gate no thumbnail starts while it is paused (the view is hidden) */
+    public MediaFileLoader(PauseGate gate) {
+        this.gate = gate;
         // few threads: each thumbnail reads the whole file, on a network share all
         // reads share the bandwidth with the preview the user waits for
         int threads = Utility.nativeMemorySize > 4194500 ? 4 : 3;
@@ -133,6 +141,7 @@ public class MediaFileLoader {
         Task<Image> task = new Task<Image>() {
             @Override
             public Image call() throws Exception {
+                gate.await();
                 LoadPriority.awaitBackground();
                 if (this.isCancelled()) {
                     taskList.remove(newMediaItem.getName());

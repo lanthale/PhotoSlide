@@ -73,16 +73,36 @@ public final class CollageRenderer {
         return new double[]{it.x * w, it.y * h, it.w * w, it.h * h};
     }
 
+    /** The part of the box filled by the photo: x, y, width, height (inside the border of a polaroid). */
+    static double[] photoArea(Item it, double w, double h) {
+        double[] b = box(it, w, h);
+        if (it.polaroid) {
+            double m = Math.min(b[2], b[3]);
+            double side = m * 0.05;
+            double bottom = m * 0.17;
+            return new double[]{b[0] + side, b[1] + side, b[2] - 2 * side, b[3] - side - bottom};
+        }
+        return b;
+    }
+
+    /** How far the photo reaches beyond its area: width, height (0 = shown completely in this direction). */
+    static double[] hidden(Item it, Image img, double w, double h) {
+        double[] a = photoArea(it, w, h);
+        if (img == null || img.getWidth() <= 0 || a[2] <= 0 || a[3] <= 0) {
+            return new double[]{0, 0};
+        }
+        double scale = Math.max(a[2] / img.getWidth(), a[3] / img.getHeight());
+        return new double[]{img.getWidth() * scale - a[2], img.getHeight() * scale - a[3]};
+    }
+
     /** A photo in its box, cropped to fill it (null image: a grey placeholder). */
     public static Group photo(Item it, Image img, double w, double h) {
         double[] b = box(it, w, h);
         double s = Math.min(w, h);
         Group g = new Group();
-        double ix = b[0], iy = b[1], iw = b[2], ih = b[3];
+        double[] area = photoArea(it, w, h);
+        double ix = area[0], iy = area[1], iw = area[2], ih = area[3];
         if (it.polaroid) {
-            double m = Math.min(b[2], b[3]);
-            double side = m * 0.05;
-            double bottom = m * 0.17;
             Rectangle card = new Rectangle(b[0], b[1], b[2], b[3]);
             card.setFill(Color.web("#fbfbf8"));
             DropShadow shadow = new DropShadow(Math.min(127, s * 0.012), Color.rgb(0, 0, 0, 0.45));
@@ -90,10 +110,6 @@ public final class CollageRenderer {
             shadow.setOffsetY(s * 0.004);
             card.setEffect(shadow);
             g.getChildren().add(card);
-            ix += side;
-            iy += side;
-            iw -= 2 * side;
-            ih -= side + bottom;
         }
         if (iw > 0 && ih > 0) {
             if (img == null || img.getWidth() <= 0) {
@@ -102,7 +118,7 @@ public final class CollageRenderer {
                 g.getChildren().add(ph);
             } else {
                 ImageView v = new ImageView(img);
-                v.setViewport(cover(img.getWidth(), img.getHeight(), iw / ih));
+                v.setViewport(cover(img.getWidth(), img.getHeight(), iw / ih, it.cropX, it.cropY));
                 v.setPreserveRatio(false);
                 v.setSmooth(true);
                 v.setX(ix);
@@ -119,13 +135,13 @@ public final class CollageRenderer {
     }
 
     /** The centred part of an image of iw x ih with the given shape. */
-    static Rectangle2D cover(double iw, double ih, double aspect) {
+    static Rectangle2D cover(double iw, double ih, double aspect, double cropX, double cropY) {
         if (iw / ih > aspect) {
             double vw = ih * aspect;
-            return new Rectangle2D((iw - vw) / 2, 0, vw, ih);
+            return new Rectangle2D((iw - vw) * Math.clamp(cropX, 0, 1), 0, vw, ih);
         }
         double vh = iw / aspect;
-        return new Rectangle2D(0, (ih - vh) / 2, iw, vh);
+        return new Rectangle2D(0, (ih - vh) * Math.clamp(cropY, 0, 1), iw, vh);
     }
 
     /**

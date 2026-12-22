@@ -59,6 +59,9 @@ public class CollageModel {
         public double rotation;
         /** white print border with a shadow */
         public boolean polaroid;
+        /** the shown part of a photo that does not have the shape of its box: 0 = left/top, 0.5 = middle, 1 = right/bottom */
+        public double cropX = 0.5;
+        public double cropY = 0.5;
         /** dropped, the box gets the shape of the photo once it is loaded */
         @JsonIgnore
         public transient boolean fitOnLoad;

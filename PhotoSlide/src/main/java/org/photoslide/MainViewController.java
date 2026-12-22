@@ -549,7 +549,7 @@ public class MainViewController implements Initializable {
 
     private void displayModule(ModuleSpec spec) {
         Node shown = moduleViews.get(spec.fxml());
-        moduleViews.values().stream().filter(v -> v != shown).forEach(v -> v.setVisible(false));
+        hideModuleViews(shown);
         splitPane.setVisible(false);
         shown.setOpacity(0);
         shown.setVisible(true);
@@ -581,8 +581,18 @@ public class MainViewController implements Initializable {
         requestedModule = null;
         moreModulesButton.pseudoClassStateChanged(SELECTED, false);
         markActiveModule(null);
-        moduleViews.values().forEach(v -> v.setVisible(false));
+        hideModuleViews(null);
         splitPane.setVisible(true);
+    }
+
+    /** Hides the shown module, if it is not the one to keep. */
+    private void hideModuleViews(Node keep) {
+        moduleViews.forEach((fxml, view) -> {
+            if (view != keep && view.isVisible()) {
+                view.setVisible(false);
+                moduleControllers.get(fxml).deactivate();
+            }
+        });
     }
 
     /** A full-width module is shown and takes the action itself (print, export). */

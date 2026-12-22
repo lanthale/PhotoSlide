@@ -9,10 +9,12 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
 import javafx.geometry.Point2D;
+import javafx.scene.Cursor;
 import javafx.scene.Group;
 import javafx.scene.Node;
 import javafx.scene.control.ContextMenu;
 import javafx.scene.control.MenuItem;
+import javafx.scene.control.Tooltip;
 import javafx.scene.image.Image;
 import javafx.scene.input.Dragboard;
 import javafx.scene.input.KeyCode;
@@ -20,7 +22,9 @@ import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.input.TransferMode;
 import javafx.scene.layout.Pane;
+import javafx.scene.layout.StackPane;
 import javafx.scene.paint.Color;
+import javafx.scene.shape.Circle;
 import javafx.scene.shape.Rectangle;
 import javafx.scene.text.Text;
 import javafx.scene.transform.Rotate;
@@ -67,14 +71,21 @@ final class CollageCanvas extends Pane {
     private final Map<Object, double[]> startPos = new HashMap<>();
     private boolean moved;
     private static final double HANDLE = 12;
+    /** stays in the scene while it is dragged: JavaFX ends a drag when its node is removed */
     private final Rectangle handle = new Rectangle(HANDLE, HANDLE);
+    /** moves the shown part of a cropped photo inside its box */
+    private final Group panHandle = new Group();
+    private static final double PAN_RADIUS = 13;
+    private final Group handles = new Group(handle, panHandle);
+    private final Rotate handleTurn = new Rotate();
     private Item resizeItem;
 
     CollageCanvas() {
         getStyleClass().add("collage-canvas");
         setFocusTraversable(true);
-        getChildren().addAll(paper, selectionLayer);
+        getChildren().addAll(paper, selectionLayer, handles);
         setupHandle();
+        setupPanHandle();
         widthProperty().addListener((o, a, b) -> refresh());
         heightProperty().addListener((o, a, b) -> refresh());
         setOnMousePressed(e -> {
@@ -153,6 +164,11 @@ final class CollageCanvas extends Pane {
 
     Image preview(String path) {
         return previews.get(path);
+    }
+
+    /** The photo changed and is not on the collage: its old picture is not used again. */
+    void forgetPreview(String path) {
+        previews.remove(path);
     }
 
     /** The rendered photo arrived: dropped boxes get its shape. */
@@ -266,6 +282,8 @@ final class CollageCanvas extends Pane {
     /** The photo fills the empty field (the field keeps its shape, the photo is cropped). */
     private void fillField(Item field, String path) {
         field.path = path;
+        field.cropX = 0.5;
+        field.cropY = 0.5;
         field.fitOnLoad = false;
         selection.clear();
         selection.add(field);
@@ -398,9 +416,19 @@ final class CollageCanvas extends Pane {
             refresh();
             changed();
         });
+        MenuItem centre = new MenuItem(I18n.t("compositionView.centreCrop"), new FontIcon("ti-target"));
+        centre.setDisable(selectedItems().stream().allMatch(i -> i.cropX == 0.5 && i.cropY == 0.5));
+        centre.setOnAction(e -> {
+            selectedItems().forEach(i -> {
+                i.cropX = 0.5;
+                i.cropY = 0.5;
+            });
+            refresh();
+            changed();
+        });
         MenuItem remove = new MenuItem(I18n.t("compositionView.remove"), new FontIcon("ti-trash"));
         remove.setOnAction(e -> removeSelected());
-        return new ContextMenu(front, back, rotate, remove);
+        return new ContextMenu(front, back, rotate, centre, remove);
     }
 
     /** Select and move with the mouse. */
@@ -474,11 +502,15 @@ final class CollageCanvas extends Pane {
         }
         selectionLayer.setTranslateX(dx * pw);
         selectionLayer.setTranslateY(dy * ph);
+        handles.setTranslateX(dx * pw);
+        handles.setTranslateY(dy * ph);
     }
 
     private void endMove() {
         selectionLayer.setTranslateX(0);
         selectionLayer.setTranslateY(0);
+        handles.setTranslateX(0);
+        handles.setTranslateY(0);
         if (moved) {
             if (startPos.keySet().stream().anyMatch(o -> o instanceof Item)) {
                 model.arranged = false;
@@ -493,6 +525,7 @@ final class CollageCanvas extends Pane {
     /** Orange outlines of the marked elements; one marked photo gets a resize handle. */
     private void drawSelection() {
         selectionLayer.getChildren().clear();
+        handles.setVisible(false);
         for (Object o : selection) {
             if (o instanceof Item it) {
                 double[] b = CollageRenderer.box(it, pw, ph);
@@ -504,7 +537,7 @@ final class CollageCanvas extends Pane {
                 r.setMouseTransparent(true);
                 g.getChildren().add(r);
                 if (selection.size() == 1) {
-                    g.getChildren().add(resizeHandle(it, b));
+                    showHandles(it, b);
                 }
                 if (it.rotation != 0) {
                     g.getTransforms().add(new Rotate(it.rotation, b[0] + b[2] / 2, b[1] + b[3] / 2));
@@ -527,17 +560,82 @@ final class CollageCanvas extends Pane {
     }
 
     /**
-     * The handle at the corner of a single marked photo (one node: the
-     * editor is built again while it is dragged). The box keeps its shape.
+     * The handles of a single marked photo: at the corner to resize it (the
+     * box keeps its shape), at the bottom to move the shown part of a photo
+     * that is cropped by its box.
      */
-    private Node resizeHandle(Item it, double[] b) {
+    private void showHandles(Item it, double[] b) {
         resizeItem = it;
+        handles.setLayoutX(selectionLayer.getLayoutX());
+        handles.setLayoutY(selectionLayer.getLayoutY());
+        handleTurn.setAngle(it.rotation);
+        handleTurn.setPivotX(b[0] + b[2] / 2);
+        handleTurn.setPivotY(b[1] + b[3] / 2);
         handle.setX(b[0] + b[2] - HANDLE / 2);
         handle.setY(b[1] + b[3] - HANDLE / 2);
-        return handle;
+        double[] a = CollageRenderer.photoArea(it, pw, ph);
+        panHandle.setLayoutX(a[0] + a[2] / 2);
+        panHandle.setLayoutY(a[1] + a[3] - PAN_RADIUS - 6);
+        panHandle.setVisible(isCropped(it));
+        handles.setVisible(true);
+    }
+
+    /** The box shows only a part of the photo. */
+    private boolean isCropped(Item it) {
+        double[] hidden = CollageRenderer.hidden(it, it.path == null ? null : previews.get(it.path), pw, ph);
+        return hidden[0] > 1 || hidden[1] > 1;
+    }
+
+    private void setupPanHandle() {
+        Circle c = new Circle(PAN_RADIUS, SELECTION);
+        c.setStroke(Color.WHITE);
+        FontIcon icon = new FontIcon("ti-move:14");
+        icon.setIconColor(Color.WHITE);
+        StackPane pane = new StackPane(c, icon);
+        pane.setLayoutX(-PAN_RADIUS);
+        pane.setLayoutY(-PAN_RADIUS);
+        panHandle.getChildren().add(pane);
+        panHandle.setCursor(Cursor.OPEN_HAND);
+        Tooltip.install(panHandle, new Tooltip(I18n.t("compositionView.moveCropTip")));
+        final double[] start = new double[4];
+        panHandle.setOnMousePressed(e -> {
+            start[0] = e.getSceneX();
+            start[1] = e.getSceneY();
+            start[2] = resizeItem.cropX;
+            start[3] = resizeItem.cropY;
+            panHandle.setCursor(Cursor.CLOSED_HAND);
+            e.consume();
+        });
+        panHandle.setOnMouseDragged(e -> {
+            Item it = resizeItem;
+            // the photo follows the mouse, also in a turned box
+            double dx = e.getSceneX() - start[0];
+            double dy = e.getSceneY() - start[1];
+            double rad = Math.toRadians(-it.rotation);
+            double ux = dx * Math.cos(rad) - dy * Math.sin(rad);
+            double uy = dx * Math.sin(rad) + dy * Math.cos(rad);
+            double[] hidden = CollageRenderer.hidden(it, previews.get(it.path), pw, ph);
+            if (hidden[0] > 1) {
+                it.cropX = clamp(start[2] - ux / hidden[0], 0, 1);
+            }
+            if (hidden[1] > 1) {
+                it.cropY = clamp(start[3] - uy / hidden[1], 0, 1);
+            }
+            refresh();
+            e.consume();
+        });
+        panHandle.setOnMouseReleased(e -> {
+            panHandle.setCursor(Cursor.OPEN_HAND);
+            if (resizeItem.cropX != start[2] || resizeItem.cropY != start[3]) {
+                changed();
+            }
+            e.consume();
+        });
     }
 
     private void setupHandle() {
+        handles.setVisible(false);
+        handles.getTransforms().add(handleTurn);
         handle.setFill(SELECTION);
         handle.setStroke(Color.WHITE);
         handle.setCursor(javafx.scene.Cursor.SE_RESIZE);

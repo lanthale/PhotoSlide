@@ -4,6 +4,7 @@ import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.IOException;
 import java.net.URL;
+import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -21,7 +22,6 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.FutureTask;
 import java.util.logging.Level;
 import java.util.logging.Logger;
-import java.util.stream.Stream;
 import javafx.application.Platform;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
@@ -75,6 +75,7 @@ import org.photoslide.datamodel.FileTypes;
 import org.photoslide.datamodel.MediaFile;
 import org.photoslide.datamodel.MediaFileLoader;
 import org.photoslide.editpipeline.EditPipeline;
+import org.photoslide.editpipeline.PauseGate;
 
 /**
  * Collages: a folder or album is chosen in the (read only) collection tree,
@@ -132,12 +133,19 @@ public class CompositionViewController implements Initializable, ViewModule {
     private ExecutorService executor;
     private ExecutorService renderExecutor;
     private MediaFileLoader loader;
+    /** closed while the module is hidden: listing, thumbnails and previews wait */
+    private final PauseGate gate = new PauseGate();
     private ReadOnlyCollectionTree tree;
     private List<String> loadedRoots = List.of();
     private final ObservableList<MediaFile> photos = FXCollections.observableArrayList();
     private final Set<MediaFile> editedThumbnails = new HashSet<>();
     private final Map<String, MediaFile> mediaByPath = new ConcurrentHashMap<>();
     private final Map<String, CompletableFuture<Image>> previews = new HashMap<>();
+    /** all photos read here so far */
+    private final Set<String> knownPaths = ConcurrentHashMap.newKeySet();
+    /** photos shown here whose edits were changed elsewhere (editor, lighttable) */
+    private final Set<String> changedEdits = ConcurrentHashMap.newKeySet();
+    private volatile boolean active;
     private CollageCanvas canvas;
     private Task<List<MediaFile>> listing;
     private boolean dirty;
@@ -149,7 +157,7 @@ public class CompositionViewController implements Initializable, ViewModule {
         executor = Executors.newFixedThreadPool(2, new ThreadFactoryBuilder().setNamePrefix("compositions").setDaemon(true).build());
         renderExecutor = Executors.newFixedThreadPool(Math.clamp(Runtime.getRuntime().availableProcessors() / 2, 2, 4),
                 new ThreadFactoryBuilder().setNamePrefix("compositionsRender").setDaemon(true).build());
-        loader = new MediaFileLoader();
+        loader = new MediaFileLoader(gate);
 
         GridView<MediaFile> grid = new GridView<>(photos);
         grid.setCellWidth(PhotoCell.SIZE);
@@ -186,6 +194,17 @@ public class CompositionViewController implements Initializable, ViewModule {
         frameCombo.valueProperty().addListener((o, a, b) -> layoutChanged(m -> m.frame = b));
         overlayCombo.valueProperty().addListener((o, a, b) -> modelChanged(m -> m.overlay = b));
 
+        MediaFile.addEditsChangedListener(p -> {
+            // dropped at once: print and export never use the old edits
+            if (knownPaths.contains(p.toString())) {
+                mediaByPath.remove(p.toString());
+                changedEdits.add(p.toString());
+                if (active) {
+                    Platform.runLater(this::reloadChangedPhotos);
+                }
+            }
+        });
+
         collagesButton.setOnShowing(e -> fillCollagesMenu());
         setModel(new CollageModel(), false);
     }
@@ -196,7 +215,16 @@ public class CompositionViewController implements Initializable, ViewModule {
     }
 
     @Override
+    public void deactivate() {
+        active = false;
+        gate.pause();
+    }
+
+    @Override
     public void activate() {
+        active = true;
+        gate.resume();
+        reloadChangedPhotos();
         List<String> roots = mainController.getCollectionsPaneController().getCollectionRoots();
         if (!roots.equals(loadedRoots)) {
             loadedRoots = List.copyOf(roots);
@@ -224,7 +252,7 @@ public class CompositionViewController implements Initializable, ViewModule {
         if (listing != null) {
             listing.cancel();
         }
-        loader.cancleTasks();
+        photos.stream().filter(MediaFile::isLoading).forEach(loader::cancel);
         photos.clear();
         editedThumbnails.clear();
         folderLabel.setText(item.toString());
@@ -244,24 +272,38 @@ public class CompositionViewController implements Initializable, ViewModule {
                             return result;
                         }
                         if (FileTypes.isValidImage(p.getFileName().toString())) {
+                            gate.await();
                             MediaFile m = media(p);
                             m.setLibraryName(ref.provider().displayName(p));
                             result.add(m);
                         }
                     }
                 } else {
-                    List<Path> files;
-                    try (Stream<Path> s = Files.list(path)) {
-                        files = new ArrayList<>(s.filter(p -> !p.getFileName().toString().startsWith("."))
-                                .filter(p -> FileTypes.isValidImage(p.getFileName().toString()))
-                                .filter(Files::isRegularFile).toList());
+                    // names only, like the lighttable: every further access per
+                    // file is a round trip on a network share
+                    List<Path> files = new ArrayList<>();
+                    Set<String> editFileNames = new HashSet<>();
+                    try (DirectoryStream<Path> s = Files.newDirectoryStream(path)) {
+                        for (Path p : s) {
+                            if (isCancelled()) {
+                                return result;
+                            }
+                            String name = p.getFileName().toString();
+                            String lower = name.toLowerCase();
+                            if (lower.endsWith(".xmp") || lower.endsWith(".edit")) {
+                                editFileNames.add(lower);
+                            } else if (!name.startsWith(".") && FileTypes.isValidImage(name)) {
+                                files.add(p);
+                            }
+                        }
                     }
                     files.sort(new FilenameComparator());
                     for (Path p : files) {
                         if (isCancelled()) {
                             return result;
                         }
-                        result.add(media(p));
+                        gate.await();
+                        result.add(media(p, editFileNames));
                     }
                 }
                 return result;
@@ -270,7 +312,9 @@ public class CompositionViewController implements Initializable, ViewModule {
         Task<List<MediaFile>> mine = listing;
         listing.setOnSucceeded(e -> {
             if (mine == listing) {
-                photos.setAll(mine.getValue());
+                // a photo edited while the folder was read has a newer media file
+                photos.setAll(mine.getValue().stream()
+                        .map(m -> mediaByPath.getOrDefault(m.getPathStorage().toString(), m)).toList());
                 folderLabel.setText(I18n.t("compositionView.photosIn", item.toString(), photos.size()));
             }
         });
@@ -283,18 +327,69 @@ public class CompositionViewController implements Initializable, ViewModule {
 
     /** The media file of a photo with its edits (one per path). */
     private MediaFile media(Path p) {
-        return mediaByPath.computeIfAbsent(p.toString(), k -> {
-            MediaFile m = new MediaFile();
-            m.setName(p.getFileName().toString());
-            m.setPathStorage(p);
-            m.setMediaType(MediaFile.MediaTypes.IMAGE);
-            try {
+        return media(p, null);
+    }
+
+    /** @param editFileNames the edit files of the folder if it was listed, else null */
+    private MediaFile media(Path p, Set<String> editFileNames) {
+        knownPaths.add(p.toString());
+        return mediaByPath.computeIfAbsent(p.toString(), k -> readMedia(p, editFileNames));
+    }
+
+    private static MediaFile readMedia(Path p, Set<String> editFileNames) {
+        MediaFile m = new MediaFile();
+        m.setName(p.getFileName().toString());
+        m.setPathStorage(p);
+        m.setMediaType(MediaFile.MediaTypes.IMAGE);
+        try {
+            if (editFileNames == null) {
                 m.readEdits();
-            } catch (RuntimeException ex) {
-                LOG.log(Level.FINE, "No edits for " + p, ex);
+            } else {
+                m.readEdits(editFileNames);
             }
-            return m;
+        } catch (RuntimeException ex) {
+            LOG.log(Level.FINE, "No edits for " + p, ex);
+        }
+        return m;
+    }
+
+    /**
+     * Reads the photos edited elsewhere again and shows them with their new
+     * edits, in the photo column and on the collage. JavaFX thread.
+     */
+    private void reloadChangedPhotos() {
+        if (changedEdits.isEmpty() || executor.isShutdown()) {
+            return;
+        }
+        List<String> paths = List.copyOf(changedEdits);
+        paths.forEach(changedEdits::remove);
+        executor.submit(() -> {
+            for (String path : paths) {
+                MediaFile fresh = readMedia(Path.of(path), null);
+                mediaByPath.put(path, fresh);
+                Platform.runLater(() -> showChanged(path, fresh));
+            }
         });
+    }
+
+    private void showChanged(String path, MediaFile fresh) {
+        for (int i = 0; i < photos.size(); i++) {
+            MediaFile old = photos.get(i);
+            if (old != fresh && old.getPathStorage().toString().equals(path)) {
+                fresh.setLibraryName(old.getDisplayName());
+                loader.cancel(old);
+                photos.set(i, fresh);
+                break;
+            }
+        }
+        if (previews.remove(path) == null) {
+            return;
+        }
+        if (canvas.getModel().items.stream().anyMatch(it -> path.equals(it.path))) {
+            preview(path);                                // the old picture stays until it is rendered
+        } else {
+            canvas.forgetPreview(path);
+        }
     }
 
     /** The photo as shown in the editor (all edits), rendered in the background once. */
@@ -305,14 +400,23 @@ public class CompositionViewController implements Initializable, ViewModule {
         }
         f = CompletableFuture.supplyAsync(() -> {
             try {
+                gate.await();
                 return EditPipeline.renderFinal(media(Path.of(path)), PREVIEW_SIZE);
+            } catch (InterruptedException ex) {
+                return null;                              // the app quits
             } catch (IOException | RuntimeException ex) {
                 LOG.log(Level.WARNING, "Cannot render " + path, ex);
                 return null;
             }
         }, renderExecutor);
         previews.put(path, f);
-        f.thenAccept(img -> Platform.runLater(() -> canvas.setPreview(path, img)));
+        CompletableFuture<Image> mine = f;
+        f.thenAccept(img -> Platform.runLater(() -> {
+            // not if the photo was edited while this was rendered
+            if (previews.get(path) == mine) {
+                canvas.setPreview(path, img);
+            }
+        }));
         return f;
     }
 

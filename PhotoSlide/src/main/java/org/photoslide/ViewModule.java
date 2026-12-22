@@ -13,6 +13,13 @@ public interface ViewModule {
     }
 
     /**
+     * The module is hidden: another module or the browser is shown. Background
+     * loads should pause here, they slow down the view shown now.
+     */
+    default void deactivate() {
+    }
+
+    /**
      * The print button of the main window while the module is shown: true if
      * the module printed (or showed why not), false for the normal print dialog.
      */

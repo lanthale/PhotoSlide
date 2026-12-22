@@ -294,6 +294,23 @@ public class MediaFile implements Serializable {
         if (listener != null) {
             listener.accept(this);
         }
+        editsChanged();
+    }
+
+    /** views with their own MediaFile of a photo, see addEditsChangedListener */
+    private static final java.util.List<Consumer<Path>> EDITS_CHANGED_LISTENERS = new java.util.concurrent.CopyOnWriteArrayList<>();
+
+    /**
+     * Adds a listener called with the path of a photo after its edits were
+     * saved, deleted or read again (changed by another program): views that
+     * keep an own MediaFile of the photo read them again. Any thread.
+     */
+    public static void addEditsChangedListener(Consumer<Path> listener) {
+        EDITS_CHANGED_LISTENERS.add(listener);
+    }
+
+    private void editsChanged() {
+        EDITS_CHANGED_LISTENERS.forEach(l -> l.accept(getPathStorage()));
     }
 
     /**
@@ -372,6 +389,7 @@ public class MediaFile implements Serializable {
     public void reloadEdits() {
         readEdits();
         thumbnailChanged();
+        editsChanged();
     }
 
     /**
@@ -400,6 +418,7 @@ public class MediaFile implements Serializable {
                     // sidecar deleted (rare): former edit file or no edits
                     readEdits();
                 }
+                editsChanged();
                 thumbnailChanged();
                 onReloaded.run();
             });
@@ -1353,6 +1372,7 @@ public class MediaFile implements Serializable {
         } catch (IOException ex) {
             Logger.getLogger(MediaFile.class.getName()).log(Level.SEVERE, "Cannot remove edits of " + name, ex);
         }
+        editsChanged();
     }
 
     /**

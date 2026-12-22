@@ -2,6 +2,7 @@ package org.photoslide.composition;
 
 import java.util.Set;
 import java.util.function.Consumer;
+import javafx.application.Platform;
 import javafx.beans.value.ChangeListener;
 import javafx.geometry.Rectangle2D;
 import javafx.scene.control.ProgressIndicator;
@@ -82,10 +83,15 @@ final class PhotoCell extends GridCell<MediaFile> {
     @Override
     protected void updateItem(MediaFile item, boolean empty) {
         super.updateItem(item, empty);
+        MediaFile next = empty ? null : item;
         if (shown != null) {
             shown.loadingProperty().removeListener(loadingListener);
+            if (shown != next && shown.isLoading()) {
+                // scrolled past: drop the request if it has not started yet
+                loader.cancel(shown);
+            }
         }
-        shown = empty ? null : item;
+        shown = next;
         if (shown == null) {
             setGraphic(null);
             setTooltip(null);
@@ -93,9 +99,12 @@ final class PhotoCell extends GridCell<MediaFile> {
         }
         shown.loadingProperty().addListener(loadingListener);
         setTooltip(new Tooltip(shown.getDisplayName()));
-        if (shown.getImage() == null && shown.isLoading()) {
-            loader.loadImage(shown);
-        }
+        // later: the cell that showed this photo before may drop its request first
+        Platform.runLater(() -> {
+            if (shown == next && next.getImage() == null && next.isLoading()) {
+                loader.loadImage(next);
+            }
+        });
         show();
     }
 

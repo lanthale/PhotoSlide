@@ -1,5 +1,7 @@
 package org.photoslide.editpipeline;
 
+import java.io.IOException;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -78,6 +80,23 @@ public final class ImagePreview16 {
     private boolean settingViewport;
     /** true = the tools are left out (LightZone's eye button: the original). */
     private volatile boolean showOriginal;
+
+    /** The file being loaded, see stopLoading(). */
+    private final class Load {
+
+        private final Thread thread = Thread.currentThread();
+        private final Path path;
+        private final int frame;
+        private final LoadPriority.Foreground priority = LoadPriority.foreground();
+
+        private Load(MediaFile f) {
+            path = f.getPathStorage();
+            frame = f.getSelectedFrame();
+        }
+    }
+
+    private final Object loadLock = new Object();
+    private Load load;
 
     /** Settings the next render uses. */
     private record Pending(List<ImageFilter> filters, Geometry geometry) {
@@ -196,6 +215,7 @@ public final class ImagePreview16 {
      */
     public void show(MediaFile f) {
         final long gen = generation.incrementAndGet();
+        stopLoading(f);
         file = f;
         source = null;
         sourceFrame = f.getSelectedFrame();
@@ -206,8 +226,8 @@ public final class ImagePreview16 {
                 return;
             }
             try {
-                Image16 src = LoadPriority.foreground(() -> EditPipeline.loadSource(f, p -> progress(gen, p * LOAD_SHARE)));
-                if (gen != generation.get()) {
+                Image16 src = load(f, gen);
+                if (src == null || gen != generation.get()) {
                     return;
                 }
                 source = src;
@@ -227,7 +247,8 @@ public final class ImagePreview16 {
                     render(gen, true, false);
                 }
             } catch (Throwable ex) {
-                LOG.log(Level.WARNING, "Cannot show " + f.getName(), ex);
+                // not wanted any more: its loading was stopped, no error
+                LOG.log(gen == generation.get() ? Level.WARNING : Level.FINE, "Cannot show " + f.getName(), ex);
                 Platform.runLater(() -> {
                     if (gen == generation.get() && onFailed != null) {
                         onFailed.accept(ex);
@@ -235,6 +256,45 @@ public final class ImagePreview16 {
                 });
             }
         });
+    }
+
+    /** Loads the source, null if another file is wanted meanwhile. Render thread. */
+    private Image16 load(MediaFile f, long gen) throws IOException {
+        Load mine;
+        synchronized (loadLock) {
+            if (gen != generation.get()) {
+                return null;
+            }
+            mine = new Load(f);
+            load = mine;
+        }
+        try {
+            return EditPipeline.loadSource(f, p -> progress(gen, p * LOAD_SHARE));
+        } finally {
+            synchronized (loadLock) {
+                load = null;
+                Thread.interrupted();       // meant for this load only, not for the next one
+            }
+            mine.priority.close();
+        }
+    }
+
+    /**
+     * Stops the load of the file shown before: the next file would wait for
+     * it, and so would the thumbnails of the grid (see LoadPriority), also of
+     * the next folder.
+     *
+     * @param next the file wanted now, its running load goes on; null = none
+     */
+    private void stopLoading(MediaFile next) {
+        synchronized (loadLock) {
+            if (load == null || next != null && load.path.equals(next.getPathStorage()) && load.frame == next.getSelectedFrame()) {
+                return;
+            }
+            // a native decoder does not stop, but nothing waits for it any more
+            load.priority.close();
+            load.thread.interrupt();
+        }
     }
 
     /**
@@ -326,6 +386,7 @@ public final class ImagePreview16 {
     /** Stops showing the file and frees the buffers. JavaFX thread. */
     public void clear() {
         generation.incrementAndGet();
+        stopLoading(null);
         file = null;
         source = null;
         fullViewport = null;

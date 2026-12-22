@@ -2,6 +2,7 @@ package org.photoslide.composition;
 
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 import javafx.application.Platform;
 import javafx.beans.value.ChangeListener;
 import javafx.geometry.Rectangle2D;
@@ -32,7 +33,8 @@ final class PhotoCell extends GridCell<MediaFile> {
 
     static final DataFormat PHOTO_PATH = dataFormat("application/x-photoslide-collage-photo");
 
-    private final MediaFileLoader loader;
+    /** the loader changes when the module is left and shown again */
+    private final Supplier<MediaFileLoader> loader;
     private final Set<MediaFile> edited;
     private final ImageView view = new ImageView();
     private final StackPane pane = new StackPane();
@@ -40,7 +42,7 @@ final class PhotoCell extends GridCell<MediaFile> {
     private final ChangeListener<Boolean> loadingListener = (obs, o, n) -> show();
     private MediaFile shown;
 
-    PhotoCell(MediaFileLoader loader, Set<MediaFile> edited, Consumer<MediaFile> onOpen) {
+    PhotoCell(Supplier<MediaFileLoader> loader, Set<MediaFile> edited, Consumer<MediaFile> onOpen) {
         this.loader = loader;
         this.edited = edited;
         view.setPreserveRatio(true);
@@ -88,7 +90,7 @@ final class PhotoCell extends GridCell<MediaFile> {
             shown.loadingProperty().removeListener(loadingListener);
             if (shown != next && shown.isLoading()) {
                 // scrolled past: drop the request if it has not started yet
-                loader.cancel(shown);
+                loader.get().cancel(shown);
             }
         }
         shown = next;
@@ -101,11 +103,18 @@ final class PhotoCell extends GridCell<MediaFile> {
         setTooltip(new Tooltip(shown.getDisplayName()));
         // later: the cell that showed this photo before may drop its request first
         Platform.runLater(() -> {
-            if (shown == next && next.getImage() == null && next.isLoading()) {
-                loader.loadImage(next);
+            if (shown == next) {
+                request();
             }
         });
         show();
+    }
+
+    /** Loads the thumbnail of the shown photo if it is missing. */
+    void request() {
+        if (shown != null && shown.getImage() == null && shown.isLoading()) {
+            loader.get().loadImage(shown);
+        }
     }
 
     private void show() {

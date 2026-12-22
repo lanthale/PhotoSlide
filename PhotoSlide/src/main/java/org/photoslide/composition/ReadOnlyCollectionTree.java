@@ -1,6 +1,7 @@
 package org.photoslide.composition;
 
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 import javafx.scene.control.Accordion;
@@ -23,6 +24,7 @@ final class ReadOnlyCollectionTree {
     private final Accordion accordion;
     private final CollectionsController collections;
     private final Consumer<PathItem> onSelect;
+    private final List<CollectionsController.ReadOnlyRoot> trees = new ArrayList<>();
 
     ReadOnlyCollectionTree(Accordion accordion, CollectionsController collections, Consumer<PathItem> onSelect) {
         this.accordion = accordion;
@@ -30,8 +32,24 @@ final class ReadOnlyCollectionTree {
         this.onSelect = onSelect;
     }
 
+    /** Ends the reading of folders (the module is left). */
+    void stop() {
+        trees.forEach(CollectionsController.ReadOnlyRoot::stop);
+    }
+
+    /** The module is shown again. @return false if folders are missing because of stop(): load again */
+    boolean resume() {
+        boolean complete = true;
+        for (CollectionsController.ReadOnlyRoot t : trees) {
+            complete &= t.resume();
+        }
+        return complete;
+    }
+
     /** One pane per collection root (folder or photo library). */
     void load(List<String> roots) {
+        stop();
+        trees.clear();
         accordion.getPanes().clear();
         for (String r : roots) {
             Path root = Path.of(r);
@@ -47,6 +65,7 @@ final class ReadOnlyCollectionTree {
                     onSelect.accept(n.getValue());
                 }
             });
+            trees.add((CollectionsController.ReadOnlyRoot) tree.getRoot());
             pane.setContent(tree);
             accordion.getPanes().add(pane);
         }

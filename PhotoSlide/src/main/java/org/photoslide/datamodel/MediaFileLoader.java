@@ -8,7 +8,6 @@ package org.photoslide.datamodel;
 import org.photoslide.editpipeline.EditPipeline;
 
 import org.photoslide.editpipeline.LoadPriority;
-import org.photoslide.editpipeline.PauseGate;
 import java.net.MalformedURLException;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -28,6 +27,8 @@ import javafx.scene.media.MediaException;
 import org.photoslide.ThreadFactoryBuilder;
 import org.photoslide.datamodel.customformats.tiffsupport.TIFFImageLoader;
 import java.io.IOException;
+import java.io.InputStream;
+import java.nio.file.Path;
 import org.photoslide.datamodel.multiframe.Frame;
 import org.photoslide.datamodel.multiframe.FrameInfo;
 import org.photoslide.datamodel.multiframe.FrameSource;
@@ -42,15 +43,8 @@ public class MediaFileLoader {
 
     private final ExecutorService executorParallel;
     private final Map<String, Task> taskList;
-    private final PauseGate gate;
 
     public MediaFileLoader() {
-        this(new PauseGate());
-    }
-
-    /** @param gate no thumbnail starts while it is paused (the view is hidden) */
-    public MediaFileLoader(PauseGate gate) {
-        this.gate = gate;
         // few threads: each thumbnail reads the whole file, on a network share all
         // reads share the bandwidth with the preview the user waits for
         int threads = Utility.nativeMemorySize > 4194500 ? 4 : 3;
@@ -137,11 +131,23 @@ public class MediaFileLoader {
     /** Longest side of the thumbnails in the grids. */
     private static final int THUMBNAIL_SIZE = 200;
 
+    private static Image loadFxThumbnail(Path file) throws IOException {
+        String name = file.getFileName().toString().toLowerCase();
+        if (name.endsWith(".jpg") || name.endsWith(".jpeg")) {
+            // the read ends when the task is cancelled (folder changed)
+            try (InputStream in = InterruptibleRead.open(file)) {
+                return new Image(in, THUMBNAIL_SIZE, THUMBNAIL_SIZE, true, false);
+            }
+        }
+        // not from a stream: some loaders (WebP) give the double resolution for
+        // Retina screens only for an URL
+        return new Image(file.toUri().toURL().toString(), THUMBNAIL_SIZE, THUMBNAIL_SIZE, true, false, false);
+    }
+
     public void loadImage(MediaFile newMediaItem) {
         Task<Image> task = new Task<Image>() {
             @Override
             public Image call() throws Exception {
-                gate.await();
                 LoadPriority.awaitBackground();
                 if (this.isCancelled()) {
                     taskList.remove(newMediaItem.getName());
@@ -184,16 +190,21 @@ public class MediaFileLoader {
                     image = tiff;
                     error = tiff == null;
                 } else {
-                    image = new Image(newMediaItem.getPathStorage().toUri().toURL().toString(), THUMBNAIL_SIZE, THUMBNAIL_SIZE, true, false, false);
+                    image = loadFxThumbnail(newMediaItem.getPathStorage());
                     error = image.isError();
                     cause = image.getException();
                 }
                 taskList.remove(newMediaItem.getName());
-                if (error && !this.isCancelled()) {
+                // shut down: interrupted, maybe before the task itself was cancelled
+                final boolean stopped = this.isCancelled() || executorParallel.isShutdown();
+                if (error && !stopped) {
                     Logger.getLogger(MediaFileLoader.class.getName()).log(Level.WARNING,
                             "Cannot load the thumbnail of " + newMediaItem.getPathStorage()
                             + (newMediaItem.isRawImage() ? " (RAW not decoded by LibRaw, JavaFX fallback)" : ""),
                             cause);
+                }
+                if (error && stopped) {
+                    return null;                // stopped while reading, not a broken file: it can be requested again
                 }
                 final int thumbnailFrame = multi != null && frameInfo.isMulti() ? newMediaItem.getSelectedFrame() : 0;
                 javafx.application.Platform.runLater(() -> {
@@ -211,9 +222,14 @@ public class MediaFileLoader {
                 newMediaItem.setImage(task.getValue());
                 task.setOnFailed((t) -> {
                     Throwable ex = task.getException();
-                    // interrupted by the shutdown when the folder is changed: no error
-                    boolean interrupted = ex instanceof java.nio.channels.ClosedByInterruptException || ex instanceof InterruptedException;
-                    Logger.getLogger(MediaFileLoader.class.getName()).log(interrupted ? Level.FINE : Level.WARNING,
+                    if (executorParallel.isShutdown()) {
+                        // interrupted by the shutdown when the folder or module is
+                        // changed: no error, the file can be requested again
+                        Logger.getLogger(MediaFileLoader.class.getName()).log(Level.FINE,
+                                "Stopped loading the thumbnail of " + newMediaItem.getPathStorage(), ex);
+                        return;
+                    }
+                    Logger.getLogger(MediaFileLoader.class.getName()).log(Level.WARNING,
                             "Cannot load the thumbnail of " + newMediaItem.getPathStorage(), ex);
                     newMediaItem.setLoading(false);
                     newMediaItem.setMediaType(MediaFile.MediaTypes.NONE);

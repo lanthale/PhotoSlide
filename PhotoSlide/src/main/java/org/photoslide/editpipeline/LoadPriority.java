@@ -1,7 +1,5 @@
 package org.photoslide.editpipeline;
 
-import java.util.concurrent.Callable;
-
 /**
  * Gives the image the user looks at priority over thumbnails: while a
  * preview is loading, no new thumbnail starts. On a network share all reads
@@ -16,19 +14,33 @@ public final class LoadPriority {
     private LoadPriority() {
     }
 
-    /** Runs a load the user waits for (e.g. the preview). Any thread. */
-    public static <T> T foreground(Callable<T> load) throws Exception {
+    /** A load the user waits for. Closing it twice does no harm. Any thread. */
+    public static final class Foreground implements AutoCloseable {
+
+        private boolean open = true;
+
+        private Foreground() {
+        }
+
+        /** The thumbnails go on: the load is done, or nobody waits for it any more. */
+        @Override
+        public void close() {
+            synchronized (LOCK) {
+                if (open) {
+                    open = false;
+                    foreground--;
+                    LOCK.notifyAll();
+                }
+            }
+        }
+    }
+
+    /** Call before a load the user waits for (e.g. the preview), and close the result after it. */
+    public static Foreground foreground() {
         synchronized (LOCK) {
             foreground++;
         }
-        try {
-            return load.call();
-        } finally {
-            synchronized (LOCK) {
-                foreground--;
-                LOCK.notifyAll();
-            }
-        }
+        return new Foreground();
     }
 
     // a hanging preview must not stop the thumbnails for good

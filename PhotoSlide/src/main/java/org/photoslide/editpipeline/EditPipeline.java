@@ -3,7 +3,6 @@ package org.photoslide.editpipeline;
 
 import org.photoslide.I18n;
 import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -33,6 +32,7 @@ import org.photoslide.datamodel.Filter16;
 import org.photoslide.datamodel.FilterChain16;
 import org.photoslide.datamodel.FxImage16;
 import org.photoslide.datamodel.Image16;
+import org.photoslide.datamodel.InterruptibleRead;
 import org.photoslide.datamodel.MediaFile;
 import org.photoslide.datamodel.MediaFileLoader;
 import org.photoslide.datamodel.RenderContext;
@@ -106,7 +106,7 @@ public final class EditPipeline {
         Path path = file.getPathStorage();
         progress.accept(0);
         if (file.isRawImage() && !file.isHEIFImage()) {
-            byte[] bytes = Files.readAllBytes(path);
+            byte[] bytes = InterruptibleRead.allBytes(path);
             if (RawFormatDetector.isRaw(bytes)) {
                 try {
                     LibrawImage libraw = new LibrawImage(path.toString(), RAWImageLoader.getSettings());
@@ -165,7 +165,7 @@ public final class EditPipeline {
             return null;
         }
         Path path = file.getPathStorage();
-        byte[] bytes = Files.readAllBytes(path);
+        byte[] bytes = InterruptibleRead.allBytes(path);
         if (!RawFormatDetector.isRaw(bytes)) {
             return null;
         }
@@ -342,6 +342,7 @@ public final class EditPipeline {
      */
     public static Image renderFinal(MediaFile file, int maxSize) throws IOException {
         Image16 source = loadSource(file);
+        checkInterrupted();
         Rectangle2D crop = file.getCropView();
         // scale so that the cropped part fits maxSize
         double cropLong = crop == null ? Math.max(source.width(), source.height())
@@ -349,6 +350,7 @@ public final class EditPipeline {
         double s = Math.min(1.0, maxSize / cropLong);
         Image16 small = source.scaledTo(Math.max(1, (int) Math.round(source.width() * s)),
                 Math.max(1, (int) Math.round(source.height() * s)));
+        checkInterrupted();
         Image16 result = chain(file.getFilterListWithoutImageData(), file.getGeometry(),
                 new RenderContext((double) small.width() / source.width())).render(small);
         if (crop != null && crop.getWidth() > 0 && crop.getHeight() > 0) {
@@ -360,6 +362,13 @@ public final class EditPipeline {
         }
         double rotation = ((file.getRotationAngleProperty().get() % 360) + 360) % 360;
         return FxImage16.toImage(rotateQuarters(result, (int) Math.round(rotation / 90) % 4));
+    }
+
+    /** Ends a render nobody needs any more (its thread was interrupted) before the next expensive step. */
+    private static void checkInterrupted() throws IOException {
+        if (Thread.currentThread().isInterrupted()) {
+            throw new java.io.InterruptedIOException("Rendering stopped");
+        }
     }
 
     /**

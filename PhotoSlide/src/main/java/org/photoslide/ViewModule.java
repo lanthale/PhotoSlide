@@ -13,8 +13,8 @@ public interface ViewModule {
     }
 
     /**
-     * The module is hidden: another module or the browser is shown. Background
-     * loads should pause here, they slow down the view shown now.
+     * The module is hidden: another module or the browser is shown. Its
+     * background loads must end here, they slow down the view shown now.
      */
     default void deactivate() {
     }

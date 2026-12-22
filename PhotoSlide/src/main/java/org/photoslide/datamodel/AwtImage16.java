@@ -61,6 +61,7 @@ public final class AwtImage16 {
                 }
                 reader.addIIOReadProgressListener(new ProgressAdapter(progress));
                 BufferedImage img = reader.read(0);
+                checkComplete(path);
                 return convert(img);
             } finally {
                 reader.dispose();
@@ -87,10 +88,19 @@ public final class AwtImage16 {
             try {
                 reader.setInput(in, true, true);
                 reader.addIIOReadProgressListener(new ProgressAdapter(progress));
-                return convert8(reader.read(0));
+                BufferedImage img = reader.read(0);
+                checkComplete(path);
+                return convert8(img);
             } finally {
                 reader.dispose();
             }
+        }
+    }
+
+    /** After an abort (see ProgressAdapter) the image is only partly filled. */
+    private static void checkComplete(Path path) throws IOException {
+        if (Thread.currentThread().isInterrupted()) {
+            throw new java.io.InterruptedIOException("Loading interrupted: " + path);
         }
     }
 
@@ -189,6 +199,10 @@ public final class AwtImage16 {
 
         @Override
         public void imageProgress(ImageReader source, float percentageDone) {
+            if (Thread.currentThread().isInterrupted()) {
+                source.abort();             // nobody waits for the image any more
+                return;
+            }
             progress.accept(percentageDone / 100.0);
         }
 

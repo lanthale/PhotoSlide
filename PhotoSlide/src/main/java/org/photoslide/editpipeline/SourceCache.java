@@ -6,6 +6,7 @@ import java.nio.file.Path;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import org.photoslide.datamodel.Image16;
@@ -70,14 +71,21 @@ public final class SourceCache {
             try {
                 future.complete(loader.load());
             } catch (IOException | RuntimeException ex) {
-                future.completeExceptionally(ex);
                 synchronized (ENTRIES) {
-                    ENTRIES.remove(key);
+                    ENTRIES.remove(key, future);
                 }
+                if (Thread.currentThread().isInterrupted()) {
+                    // stopped by the view that asked first: others waiting load it themselves
+                    future.cancel(false);
+                    throw ex;
+                }
+                future.completeExceptionally(ex);
             }
         }
         try {
             return future.get();
+        } catch (CancellationException ex) {
+            return get(path, frame, loader);
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
             throw new IOException("Loading interrupted: " + path, ex);

@@ -279,6 +279,9 @@ public class CollectionsController implements Initializable {
     }
 
     private void createRootTree(Path root_file, TreeItem parent) throws IOException {
+        if (isStopped(parent)) {
+            return;
+        }
         try (DirectoryStream<Path> newDirectoryStream = Files.newDirectoryStream(root_file, (entry) -> {
             boolean res = true;
             if (entry.getFileName().toString().startsWith(".")) {
@@ -320,7 +323,47 @@ public class CollectionsController implements Initializable {
         }
     }
 
+    /**
+     * The root of a tree for another module ({@link #createReadOnlyTree}):
+     * reading its folders ends when the module is left.
+     */
+    public static final class ReadOnlyRoot extends TreeItem<PathItem> {
+
+        private volatile boolean stopped;
+        private volatile boolean incomplete;
+
+        private ReadOnlyRoot(PathItem value) {
+            super(value);
+        }
+
+        public void stop() {
+            stopped = true;
+        }
+
+        /** Goes on after stop(). @return false if folders were left out: the tree must be created again */
+        public boolean resume() {
+            stopped = false;
+            return !incomplete;
+        }
+    }
+
+    /** True if the tree is not needed any more: the folder is left out. */
+    private static boolean isStopped(TreeItem<?> item) {
+        TreeItem<?> root = item;
+        while (root.getParent() != null) {
+            root = root.getParent();
+        }
+        if (root instanceof ReadOnlyRoot r && r.stopped) {
+            r.incomplete = true;
+            return true;
+        }
+        return false;
+    }
+
     private void createTree(Path root_file, TreeItem parent) throws IOException {
+        if (isStopped(parent)) {
+            return;
+        }
         if (Files.isDirectory(root_file)) {
             ProgressIndicator waitPrgMain = new ProgressIndicator();
             waitPrgMain.setPrefSize(15, 15);
@@ -346,6 +389,9 @@ public class CollectionsController implements Initializable {
                     Task<Boolean> taskTree = new Task<>() {
                         @Override
                         protected Boolean call() throws Exception {
+                            if (isStopped(node)) {
+                                return null;
+                            }
                             /*long count = Files.find(t, 1, (path, attributes) -> attributes.isDirectory()).count();
                              */
 
@@ -419,6 +465,9 @@ public class CollectionsController implements Initializable {
      * thread; the items are added on the FX thread).
      */
     private void createLibraryTree(LibraryProvider provider, TreeItem<PathItem> parent) throws IOException {
+        if (isStopped(parent)) {
+            return;
+        }
         List<LibraryNode> nodes = provider.topLevel();
         for (LibraryNode node : nodes) {
             addLibraryNode(provider, node, parent);
@@ -808,7 +857,7 @@ public class CollectionsController implements Initializable {
      */
     public TreeView<PathItem> createReadOnlyTree(String path, Runnable onLoaded) {
         final boolean library = Libraries.isLibrary(Paths.get(path));
-        TreeItem<PathItem> root = new TreeItem<>(new PathItem(Paths.get(path)));
+        TreeItem<PathItem> root = new ReadOnlyRoot(new PathItem(Paths.get(path)));
         TreeView<PathItem> treeView = new TreeView<>(root);
         treeView.setEditable(false);
         treeView.setShowRoot(false);

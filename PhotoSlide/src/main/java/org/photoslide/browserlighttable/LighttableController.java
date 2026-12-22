@@ -29,6 +29,7 @@ import java.io.File;
 import java.io.IOException;
 import java.net.URL;
 import java.nio.file.Files;
+import java.lang.ref.WeakReference;
 import java.nio.file.Path;
 import org.photoslide.browsercollections.library.Libraries;
 import org.photoslide.browsercollections.library.LibraryExport;
@@ -49,6 +50,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Predicate;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import javafx.beans.value.ChangeListener;
 import javafx.beans.value.ObservableValue;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
@@ -153,6 +155,8 @@ public class LighttableController implements Initializable {
     private Button deleteButton;
     @FXML
     private Slider zoomSlider;
+    /** of the current grid */
+    private ChangeListener<Number> zoomListener;
     @FXML
     private StackPane stackPane;
 
@@ -352,8 +356,6 @@ public class LighttableController implements Initializable {
      * @param sPath The root path where all collections via directories exists
      */
     public void setSelectedPath(Path sPath) {
-        // search index and face scan wait until the media list is there
-        BackgroundPause.pause(this);
         mainController.getStatusLabelLeft().setVisible(true);
         mainController.getStatusLabelLeft().setText(I18n.t("lighttable.scanning"));
         mainController.getStatusLabelRight().textProperty().unbind();
@@ -381,6 +383,9 @@ public class LighttableController implements Initializable {
                 }
             }
         }
+        // search index and face scan wait until the media list is there. After the
+        // cancel above: that ends the pause of the folder before
+        BackgroundPause.pause(this);
         if (factory != null) {
             factory.cancleTask();
             // a new factory with its own thumbnail pool is made below: without
@@ -590,10 +595,14 @@ public class LighttableController implements Initializable {
             t.setDropCompleted(success);
             t.consume();
         });
-        zoomSlider.valueProperty().addListener((ObservableValue<? extends Number> ov, Number t, Number t1) -> {
+        if (zoomListener != null) {
+            zoomSlider.valueProperty().removeListener(zoomListener);
+        }
+        zoomListener = (ObservableValue<? extends Number> ov, Number t, Number t1) -> {
             imageGrid.setCellWidth(defaultCellWidth + 3 * zoomSlider.getValue());
             imageGrid.setCellHeight(defaultCellHight + 3 * zoomSlider.getValue());
-        });
+        };
+        zoomSlider.valueProperty().addListener(zoomListener);
         imageGrid.setOnMouseClicked((t) -> {
             if (factory.getSelectionModel().selectionCount() > 1) {
                 factory.getSelectionModel().clear();
@@ -747,10 +756,13 @@ public class LighttableController implements Initializable {
      * slow-load.log (see ThreadDump), a few times while it lasts.
      */
     private void watchSlowLoading(MediaLoadingTask task, Path path) {
+        // weak: the timers would keep the photos of every folder opened in the last two minutes in memory
+        final WeakReference<MediaLoadingTask> watched = new WeakReference<>(task);
         for (long seconds : new long[]{15, 45, 120}) {
             executorSchedule.schedule(() -> {
-                if (task == taskMLoading && task.isRunning()) {
-                    org.photoslide.ThreadDump.write("Folder " + path + " loading for " + seconds + " s, phase: " + task.getTitle());
+                MediaLoadingTask loading = watched.get();
+                if (loading != null && loading == taskMLoading && loading.isRunning()) {
+                    org.photoslide.ThreadDump.write("Folder " + path + " loading for " + seconds + " s, phase: " + loading.getTitle());
                 }
             }, seconds, java.util.concurrent.TimeUnit.SECONDS);
         }

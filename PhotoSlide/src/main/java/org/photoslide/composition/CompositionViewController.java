@@ -8,20 +8,26 @@ import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.ResourceBundle;
 import java.util.Set;
+import java.util.WeakHashMap;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import java.util.stream.Collectors;
 import javafx.application.Platform;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
@@ -75,7 +81,6 @@ import org.photoslide.datamodel.FileTypes;
 import org.photoslide.datamodel.MediaFile;
 import org.photoslide.datamodel.MediaFileLoader;
 import org.photoslide.editpipeline.EditPipeline;
-import org.photoslide.editpipeline.PauseGate;
 
 /**
  * Collages: a folder or album is chosen in the (read only) collection tree,
@@ -133,8 +138,14 @@ public class CompositionViewController implements Initializable, ViewModule {
     private ExecutorService executor;
     private ExecutorService renderExecutor;
     private MediaFileLoader loader;
-    /** closed while the module is hidden: listing, thumbnails and previews wait */
-    private final PauseGate gate = new PauseGate();
+    /** print and export: finished also when the module is left */
+    private ExecutorService outputExecutor;
+    /** the cells of the photo column */
+    private final Set<PhotoCell> cells = Collections.newSetFromMap(new WeakHashMap<>());
+    /** stopped when the module was left: done again when it is shown */
+    private PathItem stoppedFolder;
+    private List<Item> stoppedArrange;
+    private PathItem folder;
     private ReadOnlyCollectionTree tree;
     private List<String> loadedRoots = List.of();
     private final ObservableList<MediaFile> photos = FXCollections.observableArrayList();
@@ -155,16 +166,19 @@ public class CompositionViewController implements Initializable, ViewModule {
     @Override
     public void initialize(URL url, ResourceBundle rb) {
         executor = Executors.newFixedThreadPool(2, new ThreadFactoryBuilder().setNamePrefix("compositions").setDaemon(true).build());
-        renderExecutor = Executors.newFixedThreadPool(Math.clamp(Runtime.getRuntime().availableProcessors() / 2, 2, 4),
-                new ThreadFactoryBuilder().setNamePrefix("compositionsRender").setDaemon(true).build());
-        loader = new MediaFileLoader(gate);
+        outputExecutor = Executors.newSingleThreadExecutor(new ThreadFactoryBuilder().setNamePrefix("compositionsOutput").setDaemon(true).build());
+        startLoaders();
 
         GridView<MediaFile> grid = new GridView<>(photos);
         grid.setCellWidth(PhotoCell.SIZE);
         grid.setCellHeight(PhotoCell.SIZE);
         grid.setHorizontalCellSpacing(6);
         grid.setVerticalCellSpacing(6);
-        grid.setCellFactory(g -> new PhotoCell(loader, editedThumbnails, m -> canvas.addPhoto(m.getPathStorage().toString())));
+        grid.setCellFactory(g -> {
+            PhotoCell cell = new PhotoCell(() -> loader, editedThumbnails, m -> canvas.addPhoto(m.getPathStorage().toString()));
+            cells.add(cell);
+            return cell;
+        });
         photosPane.getChildren().add(grid);
 
         canvas = new CollageCanvas();
@@ -216,15 +230,89 @@ public class CompositionViewController implements Initializable, ViewModule {
 
     @Override
     public void deactivate() {
+        if (!active) {
+            return;
+        }
         active = false;
-        gate.pause();
+        stopTasks();
+    }
+
+    private void startLoaders() {
+        loader = new MediaFileLoader();
+        renderExecutor = Executors.newFixedThreadPool(Math.clamp(Runtime.getRuntime().availableProcessors() / 2, 2, 4),
+                new ThreadFactoryBuilder().setNamePrefix("compositionsRender").setDaemon(true).build());
+    }
+
+    /**
+     * Ends everything the module does in the background, also files already
+     * being read: it would share the disk or network share with the view the
+     * user looks at now. Only a print or export is finished.
+     */
+    private void stopTasks() {
+        if (tree != null) {
+            tree.stop();
+        }
+        if (listing != null && !listing.isDone()) {
+            listing.cancel(false);
+            stoppedFolder = folder;
+        }
+        loader.shutdown();
+        renderExecutor.shutdownNow();
+        List<CompletableFuture<Image>> open = previews.values().stream().filter(f -> !f.isDone()).toList();
+        // the pictures of photos not on the collage any more are not kept either
+        Set<String> used = collagePaths();
+        previews.entrySet().removeIf(e -> {
+            if (!used.contains(e.getKey())) {
+                canvas.forgetPreview(e.getKey());
+                return true;
+            }
+            return !e.getValue().isDone();
+        });
+        open.forEach(f -> f.cancel(false));
+        ExecutorService stopped = renderExecutor;
+        Thread.ofVirtual().start(() -> {
+            try {
+                if (!stopped.awaitTermination(5, TimeUnit.SECONDS)) {
+                    LOG.log(Level.INFO, "Compositions was left, but a photo is still being read after 5 s");
+                }
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+            }
+        });
+    }
+
+    /** Does what stopTasks() left undone. */
+    private void restartTasks() {
+        startLoaders();
+        if (stoppedFolder != null) {
+            PathItem again = stoppedFolder;
+            stoppedFolder = null;
+            showPhotosOf(again);
+        }
+        cells.forEach(PhotoCell::request);
+        collagePaths().forEach(this::preview);
+        if (stoppedArrange != null) {
+            List<Item> use = stoppedArrange;
+            stoppedArrange = null;
+            arrange(use);
+        }
+    }
+
+    private Set<String> collagePaths() {
+        return model().items.stream().map(it -> it.path).filter(Objects::nonNull).collect(Collectors.toSet());
     }
 
     @Override
     public void activate() {
+        boolean again = !active;
         active = true;
-        gate.resume();
+        if (again && renderExecutor.isShutdown()) {
+            restartTasks();
+        }
         reloadChangedPhotos();
+        if (again && tree != null && !tree.resume()) {
+            loadedRoots = List.of();                      // read the folders left out
+        }
         List<String> roots = mainController.getCollectionsPaneController().getCollectionRoots();
         if (!roots.equals(loadedRoots)) {
             loadedRoots = List.copyOf(roots);
@@ -243,6 +331,7 @@ public class CompositionViewController implements Initializable, ViewModule {
         loader.shutdown();
         executor.shutdownNow();
         renderExecutor.shutdownNow();
+        outputExecutor.shutdownNow();
     }
 
     // ---------------------------------------------------------------- photos column
@@ -250,8 +339,10 @@ public class CompositionViewController implements Initializable, ViewModule {
     /** The photos of the chosen folder or album in the middle column. */
     private void showPhotosOf(PathItem item) {
         if (listing != null) {
-            listing.cancel();
+            // not interrupted: the edits of a photo being read would be missing
+            listing.cancel(false);
         }
+        folder = item;
         photos.stream().filter(MediaFile::isLoading).forEach(loader::cancel);
         photos.clear();
         editedThumbnails.clear();
@@ -272,7 +363,6 @@ public class CompositionViewController implements Initializable, ViewModule {
                             return result;
                         }
                         if (FileTypes.isValidImage(p.getFileName().toString())) {
-                            gate.await();
                             MediaFile m = media(p);
                             m.setLibraryName(ref.provider().displayName(p));
                             result.add(m);
@@ -302,7 +392,6 @@ public class CompositionViewController implements Initializable, ViewModule {
                         if (isCancelled()) {
                             return result;
                         }
-                        gate.await();
                         result.add(media(p, editFileNames));
                     }
                 }
@@ -316,6 +405,11 @@ public class CompositionViewController implements Initializable, ViewModule {
                 photos.setAll(mine.getValue().stream()
                         .map(m -> mediaByPath.getOrDefault(m.getPathStorage().toString(), m)).toList());
                 folderLabel.setText(I18n.t("compositionView.photosIn", item.toString(), photos.size()));
+                // photos of folders shown before, with their thumbnails, are not kept
+                Set<String> used = collagePaths();
+                photos.forEach(m -> used.add(m.getPathStorage().toString()));
+                mediaByPath.keySet().retainAll(used);
+                knownPaths.retainAll(used);
             }
         });
         listing.setOnFailed(e -> {
@@ -350,6 +444,10 @@ public class CompositionViewController implements Initializable, ViewModule {
         } catch (RuntimeException ex) {
             LOG.log(Level.FINE, "No edits for " + p, ex);
         }
+        if (Thread.currentThread().isInterrupted()) {
+            // stopped while reading: the edits may be missing, do not keep it
+            throw new CancellationException("Reading stopped: " + p);
+        }
         return m;
     }
 
@@ -365,6 +463,10 @@ public class CompositionViewController implements Initializable, ViewModule {
         paths.forEach(changedEdits::remove);
         executor.submit(() -> {
             for (String path : paths) {
+                if (!active) {
+                    changedEdits.add(path);               // when the module is shown again
+                    continue;
+                }
                 MediaFile fresh = readMedia(Path.of(path), null);
                 mediaByPath.put(path, fresh);
                 Platform.runLater(() -> showChanged(path, fresh));
@@ -400,12 +502,10 @@ public class CompositionViewController implements Initializable, ViewModule {
         }
         f = CompletableFuture.supplyAsync(() -> {
             try {
-                gate.await();
                 return EditPipeline.renderFinal(media(Path.of(path)), PREVIEW_SIZE);
-            } catch (InterruptedException ex) {
-                return null;                              // the app quits
             } catch (IOException | RuntimeException ex) {
-                LOG.log(Level.WARNING, "Cannot render " + path, ex);
+                boolean stopped = Thread.currentThread().isInterrupted();
+                LOG.log(stopped ? Level.FINE : Level.WARNING, "Cannot render " + path, ex);
                 return null;
             }
         }, renderExecutor);
@@ -626,8 +726,13 @@ public class CompositionViewController implements Initializable, ViewModule {
             CompletableFuture.allOf(wait.toArray(CompletableFuture[]::new))
                     .whenComplete((v, ex) -> Platform.runLater(() -> {
                         status("");
-                        if (m == model()) {
+                        if (m != model()) {
+                            return;
+                        }
+                        if (active) {
                             place.run();
+                        } else {
+                            stoppedArrange = use;         // the module was left before the photos were there
                         }
                     }));
         }
@@ -873,7 +978,7 @@ public class CompositionViewController implements Initializable, ViewModule {
         });
         exportButton.setDisable(true);
         mainController.getTaskProgressView().getTasks().add(task);
-        renderExecutor.submit(task);
+        outputExecutor.submit(task);
     }
 
     // ---------------------------------------------------------------- dialogs

@@ -119,6 +119,6 @@ public final class ToolDialogs {
             dialog.initOwner(owner.getScene().getWindow());
         }
         // long lists stay usable
-        dialog.getDialogPane().setMaxHeight(600);
+        dialog.getDialogPane().setMaxHeight(720);
     }
 }

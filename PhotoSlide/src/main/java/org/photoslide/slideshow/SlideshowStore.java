@@ -67,6 +67,11 @@ public final class SlideshowStore {
         return folder(name).resolve(CACHE);
     }
 
+    /** The picture of the map slide of the show (see MapSlide); does not have to exist. */
+    public Path mapFile(String name) {
+        return folder(name).resolve("map.jpg");
+    }
+
     /** The title cannot be used: it stands for shows without title. */
     public static boolean isReserved(String name) {
         return folderName(name).equalsIgnoreCase(UNNAMED);

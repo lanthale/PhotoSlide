@@ -2,7 +2,9 @@ package org.photoslide.slideshow;
 
 import java.io.IOException;
 import java.net.URL;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -20,6 +22,7 @@ import java.util.function.Function;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import javafx.animation.AnimationTimer;
 import javafx.application.Platform;
 import javafx.collections.FXCollections;
@@ -44,6 +47,7 @@ import javafx.scene.control.TextField;
 import javafx.scene.control.TextInputDialog;
 import javafx.scene.control.skin.VirtualFlow;
 import javafx.scene.image.Image;
+import javafx.scene.image.ImageView;
 import javafx.scene.input.DragEvent;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.GridPane;
@@ -55,6 +59,7 @@ import org.kordamp.ikonli.javafx.FontIcon;
 import org.photoslide.I18n;
 import org.photoslide.MainViewController;
 import org.photoslide.ThreadFactoryBuilder;
+import org.photoslide.map.EventMapImage;
 import org.photoslide.ViewModule;
 import org.photoslide.browsercollections.PathItem;
 import org.photoslide.datamodel.MediaFile;
@@ -94,6 +99,8 @@ public class SlideshowViewController implements Initializable, ViewModule {
     @FXML
     private Button titleButton;
     @FXML
+    private Button mapButton;
+    @FXML
     private Label totalLabel;
     @FXML
     private Label cacheLabel;
@@ -118,6 +125,8 @@ public class SlideshowViewController implements Initializable, ViewModule {
     private MediaFileLoader loader;
     private ReadOnlyCollectionTree tree;
     private Task<Listing> listing;
+    /** draws the map of the event, null: none is being drawn */
+    private Task<Path> mapTask;
     private SlideshowPlayer player;
     private boolean active;
     private boolean closed;
@@ -171,7 +180,12 @@ public class SlideshowViewController implements Initializable, ViewModule {
             }
         });
         transitionCombo.valueProperty().addListener((o, a, b) -> change(() -> model.transition = b));
-        formatCombo.valueProperty().addListener((o, a, b) -> change(() -> model.format = b));
+        formatCombo.valueProperty().addListener((o, a, b) -> change(() -> {
+            model.format = b;
+            if (mapSlide().isPresent()) {
+                drawMap(false);                           // in the new format
+            }
+        }));
         secondsSpinner.valueProperty().addListener((o, a, b) -> {
             if (b != null) {
                 change(() -> model.seconds = b);
@@ -254,6 +268,7 @@ public class SlideshowViewController implements Initializable, ViewModule {
         if (listing != null) {
             listing.cancel(false);
         }
+        stopMap();
         videos.shutdown();
         cache.shutdown();
         loader.shutdown();
@@ -304,6 +319,7 @@ public class SlideshowViewController implements Initializable, ViewModule {
         if (listing != null) {
             listing.cancel(false);
         }
+        stopMap();
         cache.stopFill();
         videos.clear();
         media.stream().filter(m -> m.isLoading() && !m.isVideoFile()).forEach(loader::cancel);
@@ -336,11 +352,15 @@ public class SlideshowViewController implements Initializable, ViewModule {
         folderLabel.setText(m.eventTitle);
         final Path event = Path.of(m.event);
         final List<String> saved = List.copyOf(m.order);
+        final Path map = store.mapFile(m.name);
         listing = new Task<>() {
             @Override
             protected Listing call() {
                 try {
                     List<MediaFile> files = MediaFileReader.list(event, m.library, true, this::isCancelled, MediaFileReader::read);
+                    if (saved.contains(MapSlide.ID) && Files.isRegularFile(map)) {
+                        files.addFirst(new MapSlide(map, m.eventTitle));
+                    }
                     List<String> natural = files.stream().map(SlideshowViewController::path).toList();
                     Map<String, MediaFile> byPath = files.stream().collect(Collectors.toMap(SlideshowViewController::path, Function.identity(), (a, b) -> a));
                     return new Listing(SlideshowModel.merge(saved, natural).stream().map(byPath::get).toList(), natural, false);
@@ -350,8 +370,16 @@ public class SlideshowViewController implements Initializable, ViewModule {
                     }
                     LOG.log(Level.WARNING, "Cannot read " + event, ex);
                     // e.g. the network drive is away: what has a local copy can be shown
-                    List<MediaFile> local = saved.stream().map(Path::of).filter(p -> cache.findAny(p) != null)
-                            .map(p -> MediaFileReader.read(p, Set.of())).toList();
+                    List<MediaFile> local = new ArrayList<>();
+                    for (String s : saved) {
+                        if (s.equals(MapSlide.ID)) {
+                            if (Files.isRegularFile(map)) {
+                                local.add(new MapSlide(map, m.eventTitle));
+                            }
+                        } else if (cache.findAny(Path.of(s)) != null) {
+                            local.add(MediaFileReader.read(Path.of(s), Set.of()));
+                        }
+                    }
                     return new Listing(local, List.of(), true);
                 }
             }
@@ -369,6 +397,7 @@ public class SlideshowViewController implements Initializable, ViewModule {
     private void showFiles(Listing l) {
         naturalOrder = l.natural();
         media.setAll(l.files());
+        moveMap();
         long missing = model.order.stream().filter(p -> media.stream().noneMatch(m -> path(m).equals(p))).count();
         String text = I18n.t(l.offline() ? "slideshowView.offline" : "slideshowView.filesIn", model.eventTitle, media.size());
         if (missing > 0 && !l.offline()) {
@@ -392,8 +421,9 @@ public class SlideshowViewController implements Initializable, ViewModule {
         cache.fill(photos);
     }
 
+    /** How the show names a slide: its file, or the map. */
     static String path(MediaFile m) {
-        return m.getPathStorage().toString();
+        return m instanceof MapSlide ? MapSlide.ID : m.getPathStorage().toString();
     }
 
     // ---------------------------------------------------------------- changes
@@ -458,6 +488,7 @@ public class SlideshowViewController implements Initializable, ViewModule {
         previewButton.setDisable(slides.isEmpty());
         startButton.setDisable(slides.isEmpty());
         titleButton.setDisable(media.stream().allMatch(MediaFile::isVideoFile));
+        mapButton.setDisable(media.isEmpty() || mapTask != null);
         saveButton.setDisable(model.event == null || (model.name != null && !model.changed));
         cells.forEach(SlideCell::show);
     }
@@ -690,6 +721,7 @@ public class SlideshowViewController implements Initializable, ViewModule {
             if (!name.equals(before)) {
                 cache.changeFolder(() -> store.rename(before, name), store.cacheFolder(name));
                 model.name = name;
+                moveMap();
             }
             store.save(model);
             status(I18n.t("slideshowView.saved", name));
@@ -729,6 +761,162 @@ public class SlideshowViewController implements Initializable, ViewModule {
         }
     }
 
+    // ---------------------------------------------------------------- the map of the event
+
+    private Optional<MediaFile> mapSlide() {
+        return media.stream().filter(m -> m instanceof MapSlide).findFirst();
+    }
+
+    /** The folder of the show was renamed, with the map in it. */
+    private void moveMap() {
+        mapSlide().ifPresent(m -> m.setPathStorage(store.mapFile(model.name)));
+    }
+
+    private void stopMap() {
+        if (mapTask != null) {
+            mapTask.cancel(true);
+            mapTask = null;
+        }
+    }
+
+    /** Adds the map after the selected slide, or draws it again. */
+    @FXML
+    private void mapAction() {
+        drawMap(true);
+    }
+
+    /**
+     * Draws the 2D map with the places of the slides (without those left out)
+     * in the format of the show.
+     *
+     * @param asked by the user: problems are told in a dialog
+     */
+    void drawMap(boolean asked) {
+        stopMap();
+        List<Path> photos = media.stream().filter(m -> !(m instanceof MapSlide) && !isExcluded(m)).map(MediaFile::getPathStorage).toList();
+        final Path event = Path.of(model.event);
+        final String title = model.eventTitle;
+        final SlideFormat format = model.format;
+        final var metadata = mainController.getMetadataPaneController();
+        Task<Path> task = new Task<>() {
+            @Override
+            protected Path call() throws Exception {
+                double[] s = format.ratio() >= 1 ? format.fit(1920, 1200) : format.fit(1200, 1920);
+                Image img = EventMapImage.draw(this, event, title, photos, metadata, (int) Math.round(s[0]), (int) Math.round(s[1]));
+                if (img == null) {
+                    return null;
+                }
+                Path tmp = Files.createTempFile("photoslide-map", ".jpg");
+                try {
+                    SlideCache.write(SlideCache.rgb(img), tmp);
+                    return tmp;
+                } catch (IOException | RuntimeException ex) {
+                    Files.deleteIfExists(tmp);
+                    throw ex;
+                }
+            }
+        };
+        mapTask = task;
+        updateShow();
+        status(I18n.t("slideshowView.mapDrawing"));
+        task.setOnSucceeded(e -> {
+            Path drawn = task.getValue();
+            if (task != mapTask) {
+                deleteQuietly(drawn);                     // another event was opened meanwhile
+                return;
+            }
+            mapTask = null;
+            status("");
+            if (drawn == null) {
+                mapProblem(asked, I18n.t("slideshowView.mapNoPositions"));
+            } else {
+                try {
+                    useMap(drawn);
+                } catch (IOException ex) {
+                    LOG.log(Level.WARNING, "Cannot keep the map", ex);
+                    mapProblem(asked, I18n.t("slideshowView.mapFailed", String.valueOf(ex.getMessage())));
+                } finally {
+                    deleteQuietly(drawn);
+                }
+            }
+            updateShow();
+        });
+        task.setOnFailed(e -> {
+            if (task != mapTask) {
+                return;
+            }
+            mapTask = null;
+            LOG.log(Level.WARNING, "Cannot draw the map", task.getException());
+            status("");
+            mapProblem(asked, I18n.t("slideshowView.mapFailed", task.getException() instanceof IOException
+                    ? I18n.t("slideshowView.mapOffline") : String.valueOf(task.getException().getMessage())));
+            updateShow();
+        });
+        // not on the executor: the thumbnails go on meanwhile
+        Thread.ofVirtual().name("slideshowMap").start(task);
+    }
+
+    private void mapProblem(boolean asked, String text) {
+        if (asked) {
+            ToolDialogs.inform(rootPane, text);
+        } else {
+            status(text);
+        }
+    }
+
+    private static void deleteQuietly(Path file) {
+        try {
+            if (file != null) {
+                Files.deleteIfExists(file);
+            }
+        } catch (IOException ex) {
+            LOG.log(Level.FINE, "Cannot delete " + file, ex);
+        }
+    }
+
+    /** Takes the drawn map into the folder of the show and shows it. */
+    private void useMap(Path drawn) throws IOException {
+        Path file = store.mapFile(model.name);
+        Files.createDirectories(file.getParent());
+        Path part = file.resolveSibling(file.getFileName() + ".part");
+        Files.copy(drawn, part, StandardCopyOption.REPLACE_EXISTING);
+        Files.move(part, file, StandardCopyOption.REPLACE_EXISTING);
+        finishedThumbnails.remove(MapSlide.ID);
+        Optional<MediaFile> existing = mapSlide();
+        if (existing.isPresent()) {
+            // the same slide with a new picture
+            MediaFile m = existing.get();
+            editedThumbnails.remove(m);
+            m.setUnModifiyAbleImage(null);
+            m.setImage(null);
+            m.setLoading(true);
+            cells.stream().filter(c -> c.getItem() == m).forEach(SlideCell::request);
+            return;
+        }
+        MediaFile m = new MapSlide(file, model.eventTitle);
+        List<MediaFile> list = new ArrayList<>(media);
+        list.add(selected == null ? 0 : list.indexOf(selected) + 1, m);
+        if (!naturalOrder.isEmpty()) {
+            naturalOrder = Stream.concat(Stream.of(MapSlide.ID), naturalOrder.stream().filter(p -> !p.equals(MapSlide.ID))).toList();
+        }
+        setOrder(list);
+        select(m);
+    }
+
+    void removeMap() {
+        stopMap();
+        media.removeIf(m -> m instanceof MapSlide);
+        model.order.remove(MapSlide.ID);
+        model.excluded.remove(MapSlide.ID);
+        if (MapSlide.ID.equals(model.titlePhoto)) {
+            model.titlePhoto = null;
+        }
+        if (selected instanceof MapSlide) {
+            selected = null;
+        }
+        changed();
+    }
+
     @FXML
     private void titleAction() {
         Dialog<ButtonType> d = new Dialog<>();
@@ -745,10 +933,45 @@ public class SlideshowViewController implements Initializable, ViewModule {
         g.addRow(0, new Label(I18n.t("slideshowView.titleText")), text);
         g.addRow(1, new Label(I18n.t("slideshowView.titleSize")), size);
         g.addRow(2, new Label(I18n.t("slideshowView.titleColor")), color);
+        ComboBox<TitleFrame> frame = new ComboBox<>(FXCollections.observableArrayList(TitleFrame.values()));
+        frame.setValue(model.titleFrame);
+        g.addRow(3, new Label(I18n.t("slideshowView.titleFrame")), frame);
         Label hint = new Label(I18n.t("slideshowView.titleHint"));
         hint.setWrapText(true);
         hint.setMaxWidth(420);
-        g.add(hint, 0, 3, 2, 1);
+        g.add(hint, 0, 4, 2, 1);
+        // the slide as it will look, while the settings are changed
+        SlideshowModel sample = model.copy();
+        ImageView photo = new ImageView();
+        SlideView slide = new SlideView(photo, 0, sample);
+        double[] area = model.format.fit(420, 260);
+        slide.setMinSize(area[0], area[1]);
+        slide.setMaxSize(area[0], area[1]);
+        Runnable update = () -> {
+            sample.titleText = text.getText().strip();
+            sample.titleSize = size.getValue();
+            sample.titleColor = hex(color.getValue());
+            sample.titleFrame = frame.getValue();
+            slide.requestLayout();
+        };
+        update.run();
+        text.textProperty().addListener(o -> update.run());
+        size.valueProperty().addListener(o -> update.run());
+        color.valueProperty().addListener(o -> update.run());
+        frame.valueProperty().addListener(o -> update.run());
+        titlePhotoOrFirst().ifPresent(m -> executor.submit(() -> {
+            try {
+                Image img = cache.load(m, 1000);
+                Platform.runLater(() -> {
+                    photo.setImage(img);
+                    slide.requestLayout();
+                });
+            } catch (IOException ex) {
+                LOG.log(Level.WARNING, "No preview of the title slide", ex);
+            }
+        }));
+        StackPane preview = new StackPane(slide);
+        g.add(preview, 0, 5, 2, 1);
         d.getDialogPane().setContent(g);
         d.getDialogPane().getButtonTypes().addAll(ButtonType.OK, ButtonType.CANCEL);
         Platform.runLater(text::requestFocus);
@@ -757,14 +980,22 @@ public class SlideshowViewController implements Initializable, ViewModule {
         }
         model.titleText = text.getText().strip();
         model.titleSize = size.getValue();
-        Color c = color.getValue();
-        model.titleColor = String.format("#%02x%02x%02x", Math.round(c.getRed() * 255), Math.round(c.getGreen() * 255), Math.round(c.getBlue() * 255));
+        model.titleColor = hex(color.getValue());
+        model.titleFrame = frame.getValue();
         if (!model.titleText.isEmpty() && media.stream().noneMatch(this::isTitlePhoto)) {
             // no photo chosen: the first one of the show
-            media.stream().filter(m -> !m.isVideoFile()).min(Comparator.comparing(this::isExcluded))
-                    .ifPresent(m -> model.titlePhoto = path(m));
+            titlePhotoOrFirst().ifPresent(m -> model.titlePhoto = path(m));
         }
         changed();
+    }
+
+    private Optional<MediaFile> titlePhotoOrFirst() {
+        return media.stream().filter(this::isTitlePhoto).findFirst()
+                .or(() -> media.stream().filter(m -> !m.isVideoFile() && !(m instanceof MapSlide)).min(Comparator.comparing(this::isExcluded)));
+    }
+
+    private static String hex(Color c) {
+        return String.format("#%02x%02x%02x", Math.round(c.getRed() * 255), Math.round(c.getGreen() * 255), Math.round(c.getBlue() * 255));
     }
 
     @FXML
@@ -777,6 +1008,48 @@ public class SlideshowViewController implements Initializable, ViewModule {
         commitSeconds();
         List<Slide> slides = slides();
         StartShowDialog.show(rootPane, model, slides.size(), total(slides)).ifPresent(this::play);
+    }
+
+    /** Share > Slideshow as movie of the main window (its export button is disabled here). */
+    @Override
+    public boolean export() {
+        commitSeconds();
+        List<Slide> slides = slides();
+        if (slides.isEmpty()) {
+            ToolDialogs.inform(rootPane, I18n.t("slideshowView.movieNoSlides"));
+            return true;
+        }
+        double total = total(slides);
+        String name = model.name != null ? model.name : model.hasTitle() ? model.titleText : model.eventTitle;
+        MovieDialog.show(rootPane, model, name, slides.size(), total)
+                .ifPresent(s -> startExport(new MovieExport(slides, model, s, store.cacheFolder(model.name), total), s, mainController));
+        return true;
+    }
+
+    /** static: the export goes on when the module is unloaded, and must not keep it. */
+    private static void startExport(MovieExport task, MovieSettings settings, MainViewController main) {
+        Label st = main.getStatusLabelLeft();
+        String file = settings.file().getFileName().toString();
+        task.setOnSucceeded(e -> {
+            st.textProperty().unbind();
+            st.setVisible(true);
+            st.setText(task.getValue() == 0 ? I18n.t("slideshowView.movieDone", file)
+                    : I18n.t("slideshowView.movieDoneLeftOut", file, task.getValue()));
+        });
+        task.setOnFailed(e -> {
+            LOG.log(Level.SEVERE, "Cannot export the movie", task.getException());
+            ToolDialogs.inform(st, I18n.t("slideshowView.movieFailed", String.valueOf(task.getException().getMessage())));
+        });
+        main.getTaskProgressView().getTasks().add(task);
+        st.textProperty().unbind();
+        st.setVisible(true);
+        st.setText(I18n.t("slideshowView.movieStarted", file));
+        task.start();
+    }
+
+    /** The program ends. */
+    public static void stopExports() {
+        MovieExport.stopAll();
     }
 
     /** @param screen null = in a window */

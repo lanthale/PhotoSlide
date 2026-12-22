@@ -240,7 +240,8 @@ final class SlideCache {
                 Files.createDirectories(dir);
                 removeCopies(dir, prefix(m.getPathStorage()));
                 Path target = dir.resolve(name);
-                Path part = dir.resolve(name + PART);
+                // the export of a movie may make the same copy
+                Path part = dir.resolve(name + "-" + Thread.currentThread().threadId() + PART);
                 try {
                     write(img, part);
                     Files.move(part, target, StandardCopyOption.REPLACE_EXISTING);
@@ -263,7 +264,7 @@ final class SlideCache {
     }
 
     /** JPEG knows no alpha channel. */
-    private static BufferedImage rgb(Image fx) {
+    static BufferedImage rgb(Image fx) {
         BufferedImage src = SwingFXUtils.fromFXImage(fx, null);
         BufferedImage out = new BufferedImage(src.getWidth(), src.getHeight(), BufferedImage.TYPE_INT_RGB);
         Graphics2D g = out.createGraphics();
@@ -272,7 +273,7 @@ final class SlideCache {
         return out;
     }
 
-    private static void write(BufferedImage img, Path file) throws IOException {
+    static void write(BufferedImage img, Path file) throws IOException {
         ImageWriter writer = ImageIO.getImageWritersByFormatName("jpg").next();
         try (ImageOutputStream out = ImageIO.createImageOutputStream(file.toFile())) {
             ImageWriteParam param = writer.getDefaultWriteParam();

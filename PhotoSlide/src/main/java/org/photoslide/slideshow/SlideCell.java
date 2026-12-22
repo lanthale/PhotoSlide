@@ -33,6 +33,7 @@ final class SlideCell extends MediaFileThumbnailCell {
     private final Label number = new Label();
     private final Button eye = new Button();
     private final FontIcon titleSign = new FontIcon("ti-text");
+    private final FontIcon mapSign = new FontIcon("ti-map-alt");
     /** where a dragged slide would be put */
     private final Region mark = new Region();
     private boolean marked;
@@ -50,6 +51,9 @@ final class SlideCell extends MediaFileThumbnailCell {
         titleSign.getStyleClass().add("slide-title-sign");
         StackPane.setAlignment(titleSign, Pos.BOTTOM_LEFT);
         StackPane.setMargin(titleSign, new javafx.geometry.Insets(0, 0, 8, 8));
+        mapSign.getStyleClass().add("slide-title-sign");
+        StackPane.setAlignment(mapSign, Pos.BOTTOM_RIGHT);
+        StackPane.setMargin(mapSign, new javafx.geometry.Insets(0, 8, 8, 0));
         frame.getStyleClass().add("slide-selected");
         frame.setMouseTransparent(true);
         mark.getStyleClass().add("slide-drop-mark");
@@ -74,7 +78,7 @@ final class SlideCell extends MediaFileThumbnailCell {
             }
             Dragboard db = startDragAndDrop(TransferMode.MOVE);
             ClipboardContent cc = new ClipboardContent();
-            cc.put(SLIDE, getItem().getPathStorage().toString());
+            cc.put(SLIDE, SlideshowViewController.path(getItem()));
             db.setContent(cc);
             if (!getItem().isLoading() && getItem().getImage() != null) {
                 db.setDragView(view.snapshot(null, null));
@@ -129,6 +133,13 @@ final class SlideCell extends MediaFileThumbnailCell {
             t.setOnAction(e -> show.setTitlePhoto(title ? null : m));
             menu.getItems().add(t);
         }
+        if (m instanceof MapSlide) {
+            MenuItem draw = new MenuItem(I18n.t("slideshowView.mapRedraw"));
+            draw.setOnAction(e -> show.drawMap(true));
+            MenuItem remove = new MenuItem(I18n.t("slideshowView.mapRemove"));
+            remove.setOnAction(e -> show.removeMap());
+            menu.getItems().addAll(draw, remove);
+        }
         MenuItem reset = new MenuItem(I18n.t("slideshowView.resetOrder"));
         reset.setOnAction(e -> show.resetOrder());
         menu.getItems().add(reset);
@@ -156,6 +167,9 @@ final class SlideCell extends MediaFileThumbnailCell {
         pane.getChildren().addAll(number, eye);
         if (show.isTitlePhoto(m)) {
             pane.getChildren().add(titleSign);
+        }
+        if (m instanceof MapSlide) {
+            pane.getChildren().add(mapSign);
         }
         if (unplayable) {
             Label l = new Label(I18n.t("slideshowView.unplayable"));

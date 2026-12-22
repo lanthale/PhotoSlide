@@ -264,7 +264,7 @@
                 <ToolBar prefHeight="70.0" HBox.hgrow="ALWAYS" />
                 <ToolBar prefHeight="70.0" HBox.hgrow="ALWAYS">
                     <items>
-                        <Button id="toolbutton" contentDisplay="TOP" mnemonicParsing="false" onAction="#exportAction" text="%mainView.export">
+                        <Button id="toolbutton" fx:id="exportButton" contentDisplay="TOP" mnemonicParsing="false" onAction="#exportAction" text="%mainView.export">
                             <graphic>
                                 <FontIcon iconLiteral="ti-export" iconSize="24" />
                             </graphic>
@@ -280,6 +280,11 @@
                                 <MenuItem mnemonicParsing="false" onAction="#shareMailAction" text="%mainView.shareMail">
                                     <graphic>
                                         <FontIcon iconLiteral="fa-envelope-o" />
+                                    </graphic>
+                                </MenuItem>
+                                <MenuItem fx:id="shareMovieItem" disable="true" mnemonicParsing="false" onAction="#shareMovieAction" text="%mainView.shareMovie">
+                                    <graphic>
+                                        <FontIcon iconLiteral="ti-video-clapper" />
                                     </graphic>
                                 </MenuItem>
                             </items>

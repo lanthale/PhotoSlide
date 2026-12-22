@@ -302,6 +302,18 @@ public class MainViewController implements Initializable {
     private void shareMailAction(ActionEvent event) {
         lighttablePaneController.mailMarked(shareButton);
     }
+
+    /** Only for the slideshow module, see markActiveModule. */
+    @FXML
+    private MenuItem shareMovieItem;
+    @FXML
+    private Button exportButton;
+
+    /** Share > Movie: the slideshow as an MP4 file. */
+    @FXML
+    private void shareMovieAction(ActionEvent event) {
+        activeModuleHandles(ViewModule::export);
+    }
     @FXML
     private MetadataController metadataPaneController;
     private EditorMetadataController editorMetaDataPaneController;
@@ -562,7 +574,11 @@ public class MainViewController implements Initializable {
         ft.play();
     }
 
-    /** An orange check mark at the menu item of the active module (null = none). */
+    /**
+     * An orange check mark at the menu item of the active module (null =
+     * none), and the buttons that depend on it: a slideshow is exported as a
+     * movie with the share menu, not with the export button.
+     */
     private void markActiveModule(ModuleSpec active) {
         Map<ModuleSpec, MenuItem> items = Map.of(MAP_MODULE, mapMenuItem,
                 COMPOSITION_MODULE, compositionMenuItem, SLIDESHOW_MODULE, slideshowMenuItem);
@@ -576,6 +592,8 @@ public class MainViewController implements Initializable {
                 item.setGraphic(null);
             }
         });
+        exportButton.setDisable(active == SLIDESHOW_MODULE);
+        shareMovieItem.setDisable(active != SLIDESHOW_MODULE);
     }
 
     /** Back from a full-width module to the browser/editor panes. */
@@ -693,6 +711,7 @@ public class MainViewController implements Initializable {
             safe("editorTools", editorToolsPaneController::shutdown);
         }
         moduleControllers.forEach((name, module) -> safe("module " + name, module::shutdown));
+        safe("movies", org.photoslide.slideshow.SlideshowViewController::stopExports);
         safe("faces", () -> org.photoslide.faces.FaceService.get().shutdown());
         if (wipeLoader != null) {
             safe("wipeLoader", wipeLoader::shutdown);

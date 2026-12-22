@@ -72,6 +72,17 @@
                         <Tooltip text="%slideshowView.titleTip" />
                     </tooltip>
                 </Button>
+                <Button id="toolbutton" fx:id="mapButton" contentDisplay="TOP" minWidth="-Infinity" mnemonicParsing="false" onAction="#mapAction" text="%slideshowView.map">
+                    <font>
+                        <Font size="11.0" />
+                    </font>
+                    <graphic>
+                        <FontIcon iconLiteral="ti-map-alt" iconSize="17" />
+                    </graphic>
+                    <tooltip>
+                        <Tooltip text="%slideshowView.mapTip" />
+                    </tooltip>
+                </Button>
                 <Separator orientation="VERTICAL" />
                 <VBox alignment="CENTER_LEFT" minWidth="-Infinity" spacing="2.0">
                     <children>

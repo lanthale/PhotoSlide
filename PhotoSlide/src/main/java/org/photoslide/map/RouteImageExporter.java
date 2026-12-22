@@ -25,6 +25,7 @@ import javafx.geometry.VPos;
 import javafx.scene.SnapshotParameters;
 import javafx.scene.canvas.Canvas;
 import javafx.scene.canvas.GraphicsContext;
+import javafx.geometry.Rectangle2D;
 import javafx.scene.control.Alert;
 import javafx.scene.control.ButtonType;
 import javafx.scene.image.Image;
@@ -34,7 +35,10 @@ import javafx.scene.shape.StrokeLineCap;
 import javafx.scene.shape.StrokeLineJoin;
 import javafx.scene.text.Font;
 import javafx.scene.text.FontWeight;
+import javafx.scene.text.Text;
 import javafx.scene.text.TextAlignment;
+import javafx.scene.transform.Transform;
+import javafx.stage.Screen;
 import javafx.stage.Window;
 import javax.imageio.ImageIO;
 import org.photoslide.I18n;
@@ -91,7 +95,7 @@ final class RouteImageExporter {
         CompletableFuture<Path> result = new CompletableFuture<>();
         Thread.ofVirtual().name("route-image").start(() -> {
             try {
-                List<PlacedTile> tiles = loadTiles(zoom, left, top);
+                List<PlacedTile> tiles = loadTiles(zoom, left, top, WIDTH, HEIGHT, false);
                 // drawing and snapshot on the JavaFX thread
                 CompletableFuture<WritableImage> drawn = new CompletableFuture<>();
                 Platform.runLater(() -> {
@@ -119,6 +123,13 @@ final class RouteImageExporter {
         GraphicsContext g = canvas.getGraphicsContext2D();
         g.setFill(Color.rgb(0xdd, 0xdd, 0xdd));
         g.fillRect(0, 0, WIDTH, HEIGHT);
+        drawMap(g, event, tiles, worldSize, left, top);
+        drawBanner(g, event);
+        return canvas.snapshot(new SnapshotParameters(), null);
+    }
+
+    /** The tiles with the route, the photos and the flag. */
+    private static void drawMap(GraphicsContext g, GeoEvent event, List<PlacedTile> tiles, double worldSize, double left, double top) {
         for (PlacedTile t : tiles) {
             g.drawImage(t.image(), t.x(), t.y());
         }
@@ -147,9 +158,85 @@ final class RouteImageExporter {
         dot(g, xs[n - 1], ys[n - 1], 8, Color.rgb(198, 40, 40));
         dot(g, xs[0], ys[0], 8, Color.rgb(46, 158, 62));
         FlagShape.drawAtFoot(g, xs[0], ys[0], 1.4);
+    }
 
-        drawBanner(g, event);
-        return canvas.snapshot(new SnapshotParameters(), null);
+    /**
+     * The map as a slide: like the route image, but in the format of the
+     * slideshow and with the text on the map. Not on the JavaFX thread. Fails
+     * if a part of the map cannot be loaded.
+     */
+    static WritableImage slide(GeoEvent event, String title, int width, int height)
+            throws IOException, InterruptedException, ExecutionException {
+        // not closer than a village, also if all photos were taken at one place
+        int zoom = Math.min(16, MapMath.fitZoom(event.getMinLat(), event.getMaxLat(), event.getMinLon(), event.getMaxLon(),
+                width, height, 140));
+        double worldSize = TILE * Math.pow(2, zoom);
+        double[] center = MapMath.center(event.getMinLat(), event.getMaxLat(), event.getMinLon(), event.getMaxLon());
+        // whole pixels: no seams between the tiles
+        double left = Math.round(MapMath.mercatorX(center[1]) * worldSize - width / 2.0);
+        double top = Math.round(MapMath.mercatorY(center[0]) * worldSize - height / 2.0);
+        List<PlacedTile> tiles = loadTiles(zoom, left, top, width, height, true);
+        CompletableFuture<WritableImage> drawn = new CompletableFuture<>();
+        Platform.runLater(() -> {
+            try {
+                // JavaFX keeps a canvas in the resolution of the sharpest screen:
+                // smaller by that, or it gets too big for the graphics card
+                double screen = Screen.getScreens().stream()
+                        .mapToDouble(s -> Math.max(s.getOutputScaleX(), s.getOutputScaleY())).max().orElse(1);
+                double scale = SLIDE_SCALE / screen;
+                Canvas canvas = new Canvas(width * scale, height * scale);
+                GraphicsContext g = canvas.getGraphicsContext2D();
+                g.scale(scale, scale);
+                g.setFill(Color.rgb(0xdd, 0xdd, 0xdd));
+                g.fillRect(0, 0, width, height);
+                drawMap(g, event, tiles, worldSize, left, top);
+                drawPlate(g, event, title, width, height);
+                SnapshotParameters p = new SnapshotParameters();
+                p.setTransform(Transform.scale(screen, screen));
+                p.setViewport(new Rectangle2D(0, 0, width * SLIDE_SCALE, height * SLIDE_SCALE));
+                drawn.complete(canvas.snapshot(p, null));
+            } catch (RuntimeException ex) {
+                drawn.completeExceptionally(ex);
+            }
+        });
+        return drawn.get();
+    }
+
+    private static final int SLIDE_SCALE = 2;
+
+    /** Title and info of the event at the lower left, the source of the map at the lower right. */
+    private static void drawPlate(GraphicsContext g, GeoEvent event, String title, int width, int height) {
+        Text name = new Text(title);
+        double size = 40;
+        name.setFont(Font.font(null, FontWeight.BOLD, size));
+        double max = width - 120;
+        if (name.getLayoutBounds().getWidth() > max) {
+            size = size * max / name.getLayoutBounds().getWidth();
+            name.setFont(Font.font(null, FontWeight.BOLD, size));
+        }
+        Text info = new Text(EventPhotosPopup.infoText(event));
+        info.setFont(Font.font(22));
+        double w = Math.max(name.getLayoutBounds().getWidth(), info.getLayoutBounds().getWidth()) + 48;
+        double y = height - 40 - 108;
+        g.setFill(Color.rgb(0x1e, 0x1e, 0x1e, 0.82));
+        g.fillRoundRect(36, y, w, 108, 16, 16);
+        g.setTextBaseline(VPos.BASELINE);
+        g.setTextAlign(TextAlignment.LEFT);
+        g.setFill(Color.WHITE);
+        g.setFont(name.getFont());
+        g.fillText(title, 60, y + 52);
+        g.setFill(Color.rgb(0xdd, 0xdd, 0xdd));
+        g.setFont(info.getFont());
+        g.fillText(info.getText(), 60, y + 86);
+
+        Text source = new Text(I18n.t("mapView.osmAttribution"));
+        source.setFont(Font.font(14));
+        double sw = source.getLayoutBounds().getWidth() + 16;
+        g.setFill(Color.rgb(255, 255, 255, 0.8));
+        g.fillRect(width - sw, height - 24, sw, 24);
+        g.setFill(Color.rgb(0x33, 0x33, 0x33));
+        g.setFont(source.getFont());
+        g.fillText(source.getText(), width - sw + 8, height - 7);
     }
 
     private static void dot(GraphicsContext g, double x, double y, double r, Color fill) {
@@ -160,13 +247,18 @@ final class RouteImageExporter {
         g.strokeOval(x - r, y - r, 2 * r, 2 * r);
     }
 
-    /** The OpenStreetMap tiles of the image area; at most two downloads at once (tile usage policy). */
-    private static List<PlacedTile> loadTiles(int zoom, double left, double top) throws InterruptedException {
+    /**
+     * The OpenStreetMap tiles of the image area; at most two downloads at once (tile usage policy).
+     *
+     * @param all fail if one is missing (after a second try), else it is left out
+     */
+    private static List<PlacedTile> loadTiles(int zoom, double left, double top, int width, int height, boolean all)
+            throws InterruptedException, ExecutionException {
         int count = 1 << zoom;
         int tx0 = (int) Math.floor(left / TILE);
-        int tx1 = (int) Math.floor((left + WIDTH - 1) / TILE);
+        int tx1 = (int) Math.floor((left + width - 1) / TILE);
         int ty0 = Math.max(0, (int) Math.floor(top / TILE));
-        int ty1 = Math.min(count - 1, (int) Math.floor((top + HEIGHT - 1) / TILE));
+        int ty1 = Math.min(count - 1, (int) Math.floor((top + height - 1) / TILE));
         record Job(int tx, int ty, Future<Image> tile) {
         }
         List<Job> jobs = new ArrayList<>();
@@ -176,7 +268,16 @@ final class RouteImageExporter {
                 for (int tx = tx0; tx <= tx1; tx++) {
                     int x = Math.floorMod(tx, count);
                     int y = ty;
-                    jobs.add(new Job(tx, ty, pool.submit(() -> loadTile(zoom, x, y))));
+                    jobs.add(new Job(tx, ty, pool.submit(() -> {
+                        try {
+                            return loadTile(zoom, x, y);
+                        } catch (IOException ex) {
+                            if (!all || ex instanceof java.net.ConnectException) {
+                                throw ex;
+                            }
+                            return loadTile(zoom, x, y);
+                        }
+                    })));
                 }
             }
             for (Job job : jobs) {
@@ -184,7 +285,14 @@ final class RouteImageExporter {
                     tiles.add(new PlacedTile(Math.round(job.tx() * (double) TILE - left),
                             Math.round(job.ty() * (double) TILE - top), job.tile().get()));
                 } catch (ExecutionException ex) {
+                    if (all) {
+                        pool.shutdownNow();
+                        throw ex;
+                    }
                     LOG.log(Level.FINE, "Map tile not loaded", ex.getCause());
+                } catch (InterruptedException ex) {
+                    pool.shutdownNow();
+                    throw ex;
                 }
             }
         }

@@ -36,12 +36,35 @@ public class SlideshowModel {
     /** height of the letters in percent of the picture */
     public int titleSize = 10;
     public String titleColor = "#ffffff";
+    /** around the photo of the title slide */
+    public TitleFrame titleFrame = TitleFrame.NONE;
     /** changed since it was saved */
     public boolean changed;
 
     @JsonIgnore
     public boolean hasTitle() {
         return titlePhoto != null && titleText != null && !titleText.isBlank();
+    }
+
+    /** A copy that later changes of this show do not reach. */
+    public SlideshowModel copy() {
+        SlideshowModel m = new SlideshowModel();
+        m.name = name;
+        m.event = event;
+        m.library = library;
+        m.eventTitle = eventTitle;
+        m.order = new ArrayList<>(order);
+        m.excluded = new HashSet<>(excluded);
+        m.transition = transition;
+        m.seconds = seconds;
+        m.format = format;
+        m.titlePhoto = titlePhoto;
+        m.titleText = titleText;
+        m.titleSize = titleSize;
+        m.titleColor = titleColor;
+        m.titleFrame = titleFrame;
+        m.changed = changed;
+        return m;
     }
 
     /**

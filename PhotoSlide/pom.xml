@@ -29,6 +29,7 @@
         <maven.compiler.source>27</maven.compiler.source>
         <maven.compiler.target>27</maven.compiler.target>
         <javafx.version>27.0.1</javafx.version>
+        <ffmpeg.version>8.1.2-1.5.14</ffmpeg.version>
         <!-- UUID via https://www.uuidgenerator.net -->
         <windows.upgrade.uuid>5be0a831-ee20-4692-8c71-6616381d9ccf</windows.upgrade.uuid>
         <windows.vendor>ITArchitects</windows.vendor>
@@ -242,7 +243,7 @@
         <dependency>
             <groupId>org.libheiffx</groupId>
             <artifactId>LibHeifFX</artifactId>
-            <version>1.5.0</version>
+            <version>1.5.1</version>
         </dependency>
         <dependency>
             <groupId>com.gluonhq</groupId>
@@ -275,6 +276,21 @@
             <groupId>com.microsoft.onnxruntime</groupId>
             <artifactId>onnxruntime</artifactId>
             <version>1.31.1</version>
+        </dependency>
+        <!-- FFmpeg for the movies of slideshows, only its native libraries (called with the
+             Java FFM API, see org.photoslide.movie.FF): the LGPL variant (never "-gpl"),
+             H.264/H.265 are encoded by the operating system -->
+        <dependency>
+            <groupId>org.bytedeco</groupId>
+            <artifactId>ffmpeg</artifactId>
+            <version>${ffmpeg.version}</version>
+            <classifier>${ffmpeg.os}-${ffmpeg.arch}</classifier>
+            <exclusions>
+                <exclusion>
+                    <groupId>*</groupId>
+                    <artifactId>*</artifactId>
+                </exclusion>
+            </exclusions>
         </dependency>
         <dependency>
             <groupId>fr.dudie</groupId>
@@ -654,6 +670,7 @@
             <properties>
                 <platform>linux</platform>
                 <jfx.os>linux</jfx.os>
+                <ffmpeg.os>linux</ffmpeg.os>
             </properties>
         </profile>
         <profile>
@@ -666,6 +683,7 @@
             <properties>
                 <platform>win</platform>
                 <jfx.os>windows</jfx.os>
+                <ffmpeg.os>windows</ffmpeg.os>
             </properties>
         </profile>
         <profile>
@@ -678,6 +696,7 @@
             <properties>
                 <platform>mac</platform>
                 <jfx.os>osx</jfx.os>
+                <ffmpeg.os>macosx</ffmpeg.os>
             </properties>
         </profile>
 
@@ -691,6 +710,7 @@
             </activation>
             <properties>
                 <jfx.arch>x64</jfx.arch>
+                <ffmpeg.arch>x86_64</ffmpeg.arch>
             </properties>
         </profile>
         <profile>
@@ -702,6 +722,7 @@
             </activation>
             <properties>
                 <jfx.arch>x64</jfx.arch>
+                <ffmpeg.arch>x86_64</ffmpeg.arch>
             </properties>
         </profile>
         <profile>
@@ -713,6 +734,7 @@
             </activation>
             <properties>
                 <jfx.arch>aarch64</jfx.arch>
+                <ffmpeg.arch>arm64</ffmpeg.arch>
             </properties>
         </profile>
         <profile>

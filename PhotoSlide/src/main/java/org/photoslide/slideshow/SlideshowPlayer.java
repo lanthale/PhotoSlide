@@ -35,10 +35,6 @@ import javafx.scene.media.MediaPlayer;
 import javafx.scene.media.MediaView;
 import javafx.scene.paint.Color;
 import javafx.scene.shape.Rectangle;
-import javafx.scene.text.Font;
-import javafx.scene.text.FontWeight;
-import javafx.scene.text.Text;
-import javafx.scene.text.TextAlignment;
 import javafx.stage.Screen;
 import javafx.stage.Stage;
 import javafx.stage.Window;
@@ -428,7 +424,7 @@ public final class SlideshowPlayer {
             } catch (java.io.IOException ex) {
                 throw new CompletionException(ex);
             }
-        }, executor).thenApply(img -> new SlideNode(new ImageView(img), null, 0, s.title() ? titleText() : null));
+        }, executor).thenApply(img -> new SlideNode(new ImageView(img), null, 0, s.title() ? show : null));
     }
 
     private CompletableFuture<SlideNode> prepareVideo(Slide s) {
@@ -457,16 +453,6 @@ public final class SlideshowPlayer {
             f.completeExceptionally(ex);
         }
         return f;
-    }
-
-    private Text titleText() {
-        Text t = new Text(show.titleText);
-        t.setTextAlignment(TextAlignment.CENTER);
-        t.setFill(Color.web(show.titleColor));
-        DropShadow shadow = new DropShadow(12, 0, 2, Color.rgb(0, 0, 0, 0.75));
-        shadow.setSpread(0.25);
-        t.setEffect(shadow);
-        return t;
     }
 
     private static Node pauseSign() {
@@ -504,64 +490,28 @@ public final class SlideshowPlayer {
         }
     }
 
-    /** A photo or video, wholly visible on black. */
-    private final class SlideNode extends Pane {
+    /** A slide with its transition and, for a video, its player. */
+    private final class SlideNode extends SlideView {
 
         private final Node content;
         private final MediaPlayer player;
-        private final boolean turned;
-        private final Text text;
         private final Rectangle clip = new Rectangle();
         private SlideTransition.Look look = SlideTransition.Look.FULL;
         private boolean over;
         private double lastVideoTime = -1;
         private double still;
 
-        SlideNode(Node content, MediaPlayer player, double rotation, Text text) {
+        /** @param title the show for its title slide, else null */
+        SlideNode(Node content, MediaPlayer player, double rotation, SlideshowModel title) {
+            super(content, rotation, title);
             this.content = content;
             this.player = player;
-            this.text = text;
-            this.turned = Math.round(rotation / 90) % 2 != 0;
-            content.setRotate(rotation);
-            if (content instanceof ImageView v) {
-                v.setPreserveRatio(true);
-                v.setSmooth(true);
-            } else if (content instanceof MediaView v) {
-                v.setPreserveRatio(true);
-                v.setSmooth(true);
-            }
-            setStyle("-fx-background-color: black;");
-            getChildren().add(content);
-            if (text != null) {
-                getChildren().add(text);
-            }
         }
 
         @Override
         protected void layoutChildren() {
-            double w = getWidth();
-            double h = getHeight();
-            double fw = turned ? h : w;
-            double fh = turned ? w : h;
-            if (content instanceof ImageView v) {
-                v.setFitWidth(fw);
-                v.setFitHeight(fh);
-            } else if (content instanceof MediaView v) {
-                v.setFitWidth(fw);
-                v.setFitHeight(fh);
-            }
-            center(content, w, h);
-            if (text != null) {
-                text.setWrappingWidth(w * 0.9);
-                text.setFont(Font.font(Font.getDefault().getFamily(), FontWeight.BOLD, Math.max(1, h * show.titleSize / 100)));
-                center(text, w, h);
-            }
+            super.layoutChildren();
             apply(look);
-        }
-
-        private void center(Node n, double w, double h) {
-            var b = n.getLayoutBounds();
-            n.relocate((w - b.getWidth()) / 2, (h - b.getHeight()) / 2);
         }
 
         void apply(SlideTransition.Look l) {

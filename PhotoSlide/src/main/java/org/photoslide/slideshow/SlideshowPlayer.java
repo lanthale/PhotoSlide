@@ -159,6 +159,7 @@ public final class SlideshowPlayer {
                 MacScreen.hideMenuBar(true);
             }
             open(screen, b.getWidth(), b.getHeight());
+            MacScreen.keepHeadroom();
             stage.getScene().setCursor(Cursor.NONE);
             return;
         }

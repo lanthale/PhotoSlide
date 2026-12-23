@@ -29,6 +29,8 @@ import org.kordamp.ikonli.javafx.FontIcon;
 import org.photoslide.datamodel.Display16;
 import org.photoslide.datamodel.MediaFile;
 import org.photoslide.datamodel.WorkingSpace;
+import org.photoslide.help.HelpButton;
+import org.photoslide.help.HelpTopics;
 import org.photoslide.imageops.AbstractImageFilter;
 import org.photoslide.imageops.BlendMode;
 import org.photoslide.editpipeline.EditPipeline;
@@ -523,7 +525,8 @@ public final class ToolStackView {
             activate(f);                    // the selection tools follow the lock
         });
         menu.getItems().addAll(rename, new javafx.scene.control.SeparatorMenuItem(), remember, apply,
-                new javafx.scene.control.SeparatorMenuItem(), lock);
+                new javafx.scene.control.SeparatorMenuItem(), lock,
+                new javafx.scene.control.SeparatorMenuItem(), HelpButton.menuItem(box, HelpTopics.ofTool(f.getClass())));
         return menu;
     }
 

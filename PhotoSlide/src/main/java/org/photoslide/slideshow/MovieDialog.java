@@ -19,6 +19,8 @@ import javafx.scene.layout.Region;
 import javafx.stage.FileChooser;
 import org.kordamp.ikonli.javafx.FontIcon;
 import org.photoslide.I18n;
+import org.photoslide.help.HelpButton;
+import org.photoslide.help.HelpTopics;
 import org.photoslide.editortools.ToolDialogs;
 import org.photoslide.movie.MovieCodec;
 
@@ -60,6 +62,7 @@ final class MovieDialog {
         d.getDialogPane().setContent(g);
         ButtonType export = new ButtonType(I18n.t("slideshowView.movieExport"), ButtonBar.ButtonData.OK_DONE);
         d.getDialogPane().getButtonTypes().addAll(export, ButtonType.CANCEL);
+        HelpButton.addTo(d.getDialogPane(), HelpTopics.MOVIE);
         Node exportButton = d.getDialogPane().lookupButton(export);
         exportButton.disableProperty().bind(codec.valueProperty().isNull());
 

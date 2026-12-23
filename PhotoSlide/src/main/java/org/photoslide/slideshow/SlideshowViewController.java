@@ -57,6 +57,8 @@ import javafx.stage.Screen;
 import org.controlsfx.control.GridView;
 import org.kordamp.ikonli.javafx.FontIcon;
 import org.photoslide.I18n;
+import org.photoslide.help.HelpButton;
+import org.photoslide.help.HelpTopics;
 import org.photoslide.MainViewController;
 import org.photoslide.ThreadFactoryBuilder;
 import org.photoslide.map.EventMapImage;
@@ -247,6 +249,11 @@ public class SlideshowViewController implements Initializable, ViewModule {
             }
         }
         shutdown();
+    }
+
+    @Override
+    public String helpTopic() {
+        return org.photoslide.help.HelpTopics.SLIDESHOW;
     }
 
     @Override
@@ -974,6 +981,7 @@ public class SlideshowViewController implements Initializable, ViewModule {
         g.add(preview, 0, 5, 2, 1);
         d.getDialogPane().setContent(g);
         d.getDialogPane().getButtonTypes().addAll(ButtonType.OK, ButtonType.CANCEL);
+        HelpButton.addTo(d.getDialogPane(), HelpTopics.SLIDESHOW_TITLE);
         Platform.runLater(text::requestFocus);
         if (d.showAndWait().orElse(ButtonType.CANCEL) != ButtonType.OK) {
             return;

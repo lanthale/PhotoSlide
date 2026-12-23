@@ -228,6 +228,11 @@ public class MapViewController implements Initializable, ViewModule {
     }
 
     @Override
+    public String helpTopic() {
+        return org.photoslide.help.HelpTopics.MAP;
+    }
+
+    @Override
     public void shutdown() {
         if (loadTask != null) {
             loadTask.cancel();

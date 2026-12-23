@@ -135,6 +135,9 @@ import org.photoslide.editormetadata.EditorMetadataController;
 import org.photoslide.editortools.EditorToolsController;
 import org.photoslide.editpipeline.EditHistory;
 import org.photoslide.editpipeline.EditPipeline;
+import org.photoslide.help.HelpButton;
+import org.photoslide.help.HelpTopics;
+import org.photoslide.help.HelpWindow;
 import org.photoslide.imageops.Styles;
 import org.photoslide.imageops.ToolRegistry;
 import org.photoslide.print.PrintDialog;
@@ -759,6 +762,7 @@ public class MainViewController implements Initializable {
         if (initOutDir != null) {
             diag.getController().setInitOutDir(initOutDir);
         }
+        HelpButton.addTo(diag.getDialogPane(), HelpTopics.EXPORT);
         diag.setResizable(false);
         Utility.centerChildWindowOnStage((Stage) diag.getDialogPane().getScene().getWindow(), (Stage) progressPane.getScene().getWindow());
         diag.getDialogPane().getScene().setFill(Paint.valueOf("rgb(80, 80, 80)"));
@@ -1026,6 +1030,29 @@ public class MainViewController implements Initializable {
     public void quitMenuAction(ActionEvent event) {
         App.shutdownApp();
         Platform.exit();
+    }
+
+    /** Help button and menu: the help about what is shown now. */
+    @FXML
+    private void helpAction(ActionEvent event) {
+        showHelp(helpTopic());
+    }
+
+    @FXML
+    private void helpShortcutsAction(ActionEvent event) {
+        showHelp(HelpTopics.SHORTCUTS);
+    }
+
+    private void showHelp(String topic) {
+        HelpWindow.show(menuBar.getScene().getWindow(), topic);
+    }
+
+    private String helpTopic() {
+        ViewModule module = requestedModule == null ? null : moduleControllers.get(requestedModule.fxml());
+        if (module != null) {
+            return module.helpTopic();
+        }
+        return isEditorShowing() ? HelpTopics.EDITOR : HelpTopics.BROWSER;
     }
 
     /** Help menu: email with the logs to the developer. */
@@ -1586,6 +1613,7 @@ public class MainViewController implements Initializable {
         printDialog.setHeaderText(I18n.t("main.printSettings"));
         printDialog.getDialogPane().getStylesheets().add(
                 getClass().getResource("/org/photoslide/css/Dialogs.css").toExternalForm());
+        HelpButton.addTo(printDialog.getDialogPane(), HelpTopics.PRINT);
         printDialog.setResizable(true);
         Utility.centerChildWindowOnStage((Stage) printDialog.getDialogPane().getScene().getWindow(), (Stage) progressPane.getScene().getWindow());
         Stage stage = (Stage) printDialog.getDialogPane().getScene().getWindow();

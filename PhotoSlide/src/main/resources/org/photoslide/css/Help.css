@@ -1,0 +1,223 @@
+/* help window (org.photoslide.help), on top of MainView.css */
+.help-root, .help-root .split-pane, .help-root .viewport {
+    -fx-background-color: rgb(50, 50, 50);
+}
+
+.help-bar {
+    -fx-background-color: rgb(80, 80, 80);
+    -fx-padding: 6 10 6 10;
+    -fx-spacing: 4;
+    -fx-alignment: center-left;
+}
+
+.help-tool {
+    -fx-background-color: transparent;
+    -fx-text-fill: #c5c5c5;
+    -fx-min-width: 30;
+}
+
+.help-tool:hover {
+    -fx-background-color: rgba(0, 0, 0, .2);
+}
+
+.help-smaller {
+    -fx-font-size: 11px;
+}
+
+.help-larger {
+    -fx-font-size: 17px;
+}
+
+.help-side {
+    -fx-background-color: rgb(60, 60, 60);
+    -fx-padding: 10;
+    -fx-spacing: 8;
+}
+
+.help-side .tree-view, .help-side .list-view {
+    -fx-background-color: transparent;
+    -fx-padding: 0;
+}
+
+.help-side .tree-cell {
+    -fx-text-fill: #d0d0d0;
+    -fx-padding: 4 4 4 4;
+}
+
+.help-side .tree-cell:selected, .help-side .list-cell:filled:selected {
+    -fx-background-color: rgba(225, 124, 8, .35);
+    -fx-text-fill: white;
+}
+
+.help-side .list-cell {
+    -fx-background-color: transparent;
+    -fx-padding: 6 6 8 6;
+}
+
+.help-side .list-cell:filled:hover {
+    -fx-background-color: rgba(255, 255, 255, .06);
+}
+
+.help-hit-title {
+    -fx-text-fill: white;
+    -fx-font-weight: bold;
+}
+
+.help-hit-section {
+    -fx-text-fill: #f0a24a;
+    -fx-font-size: 12px;
+}
+
+.help-hit-excerpt, .help-nothing {
+    -fx-text-fill: #b5b5b5;
+    -fx-font-size: 12px;
+}
+
+.help-page {
+    -fx-background-color: transparent;
+    -fx-background: rgb(50, 50, 50);
+}
+
+.help-topic {
+    -fx-padding: 18 34 40 34;
+    -fx-spacing: 10;
+    -fx-max-width: 60em;
+}
+
+.help-run {
+    -fx-fill: #dcdcdc;
+    -fx-text-fill: #dcdcdc;
+}
+
+.help-strong {
+    -fx-fill: white;
+    -fx-text-fill: white;
+    -fx-font-weight: bold;
+}
+
+.help-emphasis {
+    -fx-fill: #dcdcdc;
+    -fx-text-fill: #dcdcdc;
+    -fx-font-style: italic;
+}
+
+.help-text, .help-table-cell, .help-table-head {
+    -fx-line-spacing: .25em;
+}
+
+.help-h1 {
+    -fx-font-size: 1.85em;
+    -fx-padding: 0 0 4 0;
+}
+
+.help-h2 {
+    -fx-font-size: 1.35em;
+    -fx-padding: 14 0 0 0;
+}
+
+.help-h3 {
+    -fx-font-size: 1.1em;
+    -fx-font-weight: bold;
+    -fx-padding: 8 0 0 0;
+}
+
+.help-h1 > .help-run, .help-h2 > .help-run {
+    -fx-fill: #f0a24a;
+}
+
+.help-match {
+    -fx-background-color: #e17c08;
+    -fx-background-radius: 3;
+    -fx-text-fill: black;
+}
+
+.help-key {
+    -fx-background-color: rgb(95, 95, 95), rgb(70, 70, 70);
+    -fx-background-insets: 0, 1;
+    -fx-background-radius: 4;
+    -fx-text-fill: white;
+    -fx-font-size: .9em;
+    -fx-padding: 0 .45em 0 .45em;
+}
+
+.help-link, .help-link:visited {
+    -fx-text-fill: #9ecbff;
+    -fx-border-width: 0;
+    -fx-padding: 0;
+}
+
+.help-list {
+    -fx-spacing: 6;
+    -fx-padding: 0 0 0 6;
+}
+
+.help-row {
+    -fx-spacing: 9;
+}
+
+.help-item {
+    -fx-spacing: 6;
+}
+
+.help-bullet {
+    -fx-text-fill: #f0a24a;
+}
+
+.help-step {
+    -fx-text-fill: #f0a24a;
+    -fx-font-weight: bold;
+    -fx-min-width: 1.2em;
+}
+
+/* the numbers of the list below a picture look like the marks on it */
+.help-number, .help-mark {
+    -fx-background-color: white, #e17c08;
+    -fx-background-insets: 0, 1.5;
+    -fx-background-radius: 50em;
+    -fx-text-fill: black;
+    -fx-font-weight: bold;
+    -fx-alignment: center;
+}
+
+.help-number {
+    -fx-background-insets: 0, 0;
+    -fx-font-size: .85em;
+    -fx-min-width: 1.75em;
+    -fx-min-height: 1.75em;
+}
+
+.help-mark {
+    -fx-font-size: 13px;
+    -fx-min-width: 24px;
+    -fx-min-height: 24px;
+    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, .8), 6, 0, 0, 1);
+}
+
+.help-hint {
+    -fx-background-color: rgba(225, 124, 8, .13);
+    -fx-border-color: transparent transparent transparent #e17c08;
+    -fx-border-width: 0 0 0 3;
+    -fx-padding: 8 12 8 12;
+    -fx-spacing: 6;
+}
+
+.help-table {
+    -fx-hgap: 0;
+    -fx-vgap: 0;
+    -fx-border-color: rgb(80, 80, 80) transparent transparent transparent;
+}
+
+.help-table-cell, .help-table-head {
+    -fx-padding: 6 10 6 4;
+    -fx-border-color: transparent transparent rgb(80, 80, 80) transparent;
+}
+
+.help-table-head > .help-run, .help-table-head > .help-strong {
+    -fx-fill: #f0a24a;
+    -fx-font-weight: bold;
+}
+
+.help-line {
+    -fx-min-height: 1;
+    -fx-background-color: rgb(80, 80, 80);
+}

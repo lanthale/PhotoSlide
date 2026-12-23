@@ -142,7 +142,8 @@ public class Utility {
             path = System.getProperty("user.dir");
         }
 
-        path = path + File.separator + "PhotoSlide";
+        // another folder, so that a test run does not touch the data of the user
+        path = System.getProperty("photoslide.appdata", path + File.separator + "PhotoSlide");
         if (new File(path).exists() == false) {
             new File(path).mkdirs();
         }

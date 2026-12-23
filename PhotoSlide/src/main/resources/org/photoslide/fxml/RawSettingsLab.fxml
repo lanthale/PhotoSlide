@@ -24,7 +24,13 @@
             fx:controller="org.photoslide.preferences.RawSettingsLabController"
             prefWidth="1250.0" prefHeight="720.0" styleClass="root">
     <left>
-        <TreeView fx:id="settingsTree" prefWidth="220.0" showRoot="false"/>
+        <VBox>
+            <TreeView fx:id="settingsTree" prefWidth="220.0" showRoot="false" VBox.vgrow="ALWAYS"/>
+            <Button onAction="#helpAction" text="%mainView.help" maxWidth="Infinity">
+                <graphic><FontIcon iconLiteral="ti-help-alt"/></graphic>
+                <VBox.margin><Insets top="10.0" right="10.0" bottom="10.0" left="10.0"/></VBox.margin>
+            </Button>
+        </VBox>
     </left>
     <center>
         <StackPane>

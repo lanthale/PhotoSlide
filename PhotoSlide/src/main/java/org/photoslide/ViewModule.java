@@ -40,5 +40,8 @@ public interface ViewModule {
         return false;
     }
 
+    /** The topic the help button shows while the module is shown, see HelpTopics. */
+    String helpTopic();
+
     void shutdown();
 }

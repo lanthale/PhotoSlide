@@ -320,6 +320,11 @@ public class CompositionViewController implements Initializable, ViewModule {
     }
 
     @Override
+    public String helpTopic() {
+        return org.photoslide.help.HelpTopics.COMPOSITION;
+    }
+
+    @Override
     public void shutdown() {
         if (listing != null) {
             listing.cancel();

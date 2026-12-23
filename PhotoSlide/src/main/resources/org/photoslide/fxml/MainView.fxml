@@ -212,6 +212,16 @@
             </Menu>
                 <Menu mnemonicParsing="false" text="%mainView.help">
                     <items>
+                        <MenuItem mnemonicParsing="false" onAction="#helpAction" text="%mainView.helpContents">
+                            <accelerator>
+                                <KeyCodeCombination alt="UP" code="F1" control="UP" meta="UP" shift="UP" shortcut="UP" />
+                            </accelerator>
+                            <graphic>
+                                <FontIcon iconLiteral="ti-help" />
+                            </graphic>
+                        </MenuItem>
+                        <MenuItem mnemonicParsing="false" onAction="#helpShortcutsAction" text="%mainView.helpShortcuts" />
+                        <SeparatorMenuItem mnemonicParsing="false" />
                         <MenuItem fx:id="aboutMenu" mnemonicParsing="false" onAction="#aboutMenuAction" text="%mainView.aboutPhotoslide" />
                         <MenuItem mnemonicParsing="false" onAction="#mailLogsMenuAction" text="%mainView.mailLogs" />
                     </items>
@@ -308,7 +318,7 @@
                 </ToolBar>
                 <ToolBar nodeOrientation="RIGHT_TO_LEFT" prefHeight="70.0" HBox.hgrow="ALWAYS">
                     <items>
-                        <Button id="toolbutton" contentDisplay="TOP" mnemonicParsing="false" prefWidth="62.0" text="%mainView.help">
+                        <Button id="toolbutton" contentDisplay="TOP" mnemonicParsing="false" onAction="#helpAction" prefWidth="62.0" text="%mainView.help">
                             <graphic>
                                 <FontIcon iconLiteral="ti-help" iconSize="24" />
                             </graphic>

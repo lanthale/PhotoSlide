@@ -29,6 +29,14 @@
                      <font>
                         <Font size="24.0" />
                      </font></CustomTextField>
+                  <Button id="toolbutton" contentDisplay="GRAPHIC_ONLY" mnemonicParsing="false" onAction="#helpAction" text="%mainView.help">
+                     <graphic>
+                        <FontIcon iconLiteral="ti-help-alt" iconSize="18" />
+                     </graphic>
+                     <tooltip>
+                        <Tooltip text="%mainView.help" />
+                     </tooltip>
+                  </Button>
                </children>
             </HBox>
             <VBox spacing="5.0" VBox.vgrow="ALWAYS">

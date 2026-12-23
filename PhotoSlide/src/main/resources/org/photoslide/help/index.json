@@ -1,0 +1,59 @@
+{
+  "chapters": [
+    {
+      "title": {"de": "Erste Schritte", "en": "Getting started"},
+      "icon": "ti-home",
+      "topics": ["overview", "first-collection", "file-formats", "where-edits"]
+    },
+    {
+      "title": {"de": "Durchsuchen", "en": "Browse"},
+      "icon": "ti-layout-grid3",
+      "topics": ["collections", "photo-libraries", "lighttable", "rate-bookmark", "stacks", "copy-import", "metadata", "gps", "quick-develop", "faces"]
+    },
+    {
+      "title": {"de": "Bearbeiten", "en": "Edit"},
+      "icon": "ti-pencil-alt",
+      "topics": ["editor-overview", "crop-rotate", "tools", "selections", "styles", "history", "diagrams", "softproof", "frames"]
+    },
+    {
+      "title": {"de": "Werkzeuge", "en": "Tools"},
+      "icon": "ti-panel",
+      "topics": ["tool-light", "tool-zones", "tool-color", "tool-bw", "tool-detail", "tool-retouch", "tool-lens"]
+    },
+    {
+      "title": {"de": "Karte", "en": "Map"},
+      "icon": "ti-map-alt",
+      "topics": ["map-2d", "map-3d", "map-route"]
+    },
+    {
+      "title": {"de": "Kompositionen", "en": "Compositions"},
+      "icon": "ti-layout",
+      "topics": ["collage-create", "collage-design", "collage-title", "collage-output"]
+    },
+    {
+      "title": {"de": "Diashow", "en": "Slideshow"},
+      "icon": "ti-layout-slider",
+      "topics": ["slideshow-create", "slideshow-title-map", "slideshow-manage", "movie"]
+    },
+    {
+      "title": {"de": "Ausgabe", "en": "Output"},
+      "icon": "ti-export",
+      "topics": ["export", "share", "print", "bookmarks"]
+    },
+    {
+      "title": {"de": "Suche", "en": "Search"},
+      "icon": "ti-search",
+      "topics": ["search", "search-index"]
+    },
+    {
+      "title": {"de": "RAW und Einstellungen", "en": "RAW and preferences"},
+      "icon": "ti-settings",
+      "topics": ["raw-basics", "raw-profiles", "raw-calibration", "preferences"]
+    },
+    {
+      "title": {"de": "Nachschlagen", "en": "Reference"},
+      "icon": "ti-help-alt",
+      "topics": ["shortcuts", "troubleshooting", "updates"]
+    }
+  ]
+}

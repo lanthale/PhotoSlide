@@ -26,6 +26,8 @@ import javafx.scene.text.FontPosture;
 import javafx.scene.text.Text;
 import javafx.scene.transform.Rotate;
 import org.photoslide.I18n;
+import org.photoslide.help.HelpButton;
+import org.photoslide.help.HelpTopics;
 
 /**
  * The dialog of "Arrange": first which photos (all or only the marked
@@ -113,6 +115,7 @@ final class LayoutChooser {
         box.setPadding(new Insets(4));
         d.getDialogPane().setContent(box);
         d.getDialogPane().getButtonTypes().setAll(ButtonType.OK, ButtonType.CANCEL);
+        HelpButton.addTo(d.getDialogPane(), HelpTopics.COLLAGE_LAYOUT);
         d.getDialogPane().setMaxHeight(Double.MAX_VALUE);
         if (d.showAndWait().orElse(ButtonType.CANCEL) != ButtonType.OK || layouts.getSelectedToggle() == null) {
             return Optional.empty();

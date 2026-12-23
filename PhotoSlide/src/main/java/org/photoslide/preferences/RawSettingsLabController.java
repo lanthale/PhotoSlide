@@ -2,6 +2,8 @@ package org.photoslide.preferences;
 
 
 import org.photoslide.I18n;
+import org.photoslide.help.HelpTopics;
+import org.photoslide.help.HelpWindow;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Path;
@@ -280,6 +282,13 @@ public class RawSettingsLabController implements Initializable {
         // Initial-Zustand: der Listener feuert NICHT fuer die Startauswahl,
         // daher die Seite hier explizit setzen (General ist vorselektiert).
         showPage(TREE_GENERAL.equals(settingsTree.getSelectionModel().getSelectedItem().getValue()));
+    }
+
+    /** The help about the page shown. */
+    @FXML
+    private void helpAction() {
+        HelpWindow.show(settingsTree.getScene().getWindow(),
+                generalPane.isVisible() ? HelpTopics.PREFERENCES : HelpTopics.RAW_PROFILES);
     }
 
     /** Blendet entweder die RAW-Seite oder die General-Seite ein. */

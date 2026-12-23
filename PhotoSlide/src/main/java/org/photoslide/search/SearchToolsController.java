@@ -43,6 +43,8 @@ import org.controlsfx.control.GridView;
 import org.controlsfx.control.textfield.CustomTextField;
 import org.kordamp.ikonli.javafx.FontIcon;
 import org.photoslide.MainViewController;
+import org.photoslide.help.HelpTopics;
+import org.photoslide.help.HelpWindow;
 import org.photoslide.ThreadFactoryBuilder;
 import org.photoslide.Utility;
 import org.photoslide.browsercollections.CollectionsController;
@@ -157,6 +159,11 @@ public class SearchToolsController implements Initializable {
         } catch (IOException ex) {
             return null;
         }
+    }
+
+    @FXML
+    private void helpAction(ActionEvent event) {
+        HelpWindow.show(mainSearchPane.getScene().getWindow(), HelpTopics.SEARCH);
     }
 
     public void injectMainController(MainViewController mainC) {

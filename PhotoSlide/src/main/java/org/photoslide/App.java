@@ -236,6 +236,8 @@ public class App extends Application {
             }
         });
         stage.setOnCloseRequest((event) -> shutdownApp());
+        // an open help window would keep the program running
+        stage.setOnHidden((event) -> org.photoslide.help.HelpWindow.close());
         stage.setScene(scene);
         stage.getIcons().add(iconImage);
         stage.show();
